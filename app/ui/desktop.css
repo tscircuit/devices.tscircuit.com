@@ -1,0 +1,12 @@
+.tscircuit-desktop { display:flex; flex-wrap:wrap; align-items:center; gap:.8rem; max-width:840px; margin:2rem auto; padding:1rem 20px; color:#344256; font:14px system-ui, sans-serif; }
+.tscircuit-desktop label { display:flex; align-items:center; gap:.35rem; cursor:pointer; font-size:14px; }
+.tscircuit-desktop input { display:inline; width:auto; }
+.tscircuit-desktop a { color:#235cc0; }
+.tscircuit-desktop button, .tscircuit-chooser button { cursor:pointer; }
+.tscircuit-status { flex:1 1 14rem; color:#52627a; }
+.tscircuit-chooser { max-width:min(90vw, 34rem); padding:1.5rem; font:1rem system-ui, sans-serif; color:#172438; background:white; border:1px solid #b7c3d3; border-radius:8px; }
+.tscircuit-chooser::backdrop { background:#182c4266; }
+.tscircuit-chooser form { display:block; }
+.tscircuit-chooser select { max-width:100%; font:inherit; padding:6px; }
+.tscircuit-motor { margin:16px 0; }
+.tscircuit-motor p a { display:inline-block; margin:10px 14px 0 0; color:#235cc0; font-weight:550; }
