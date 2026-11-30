@@ -23,6 +23,9 @@ const usbIds = {
 function usesUsb(kind) {
   return kind === "distance" || (isContactSwitch(kind) && /Mac/i.test(navigator.platform))
 }
+// The tscircuit Devices desktop app identifies boards itself. There, every recognised board gets
+// a card without being chosen, and its ports carry a deviceKey that tells identical boards apart.
+const desktop = navigator.serial?.tscircuitDesktop === true
 const cards = new Map()
 const claimed = new Set()
 const remembered = new WeakMap()
@@ -107,12 +110,14 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
     if (requested && requested !== kind) throw Error("Selected " + names[kind] + ". Choose " + names[requested] + " instead.")
     if (target && !cards.has(target.saved.id)) return
     const previous = cards.get(remembered.get(handle))
-    let card = target || (previous?.saved.kind === kind ? previous : null)
+    const key = usb ? undefined : handle.getInfo().deviceKey
+    let card = target || (key && [...cards.values()].find(c => c.saved.key === key && c.saved.kind === kind)) ||
+      (previous?.saved.kind === kind ? previous : null)
     if (restoring && !card) {
-      const matches = [...cards.values()].filter(c => c.saved.kind === kind)
+      const matches = [...cards.values()].filter(c => c.saved.kind === kind && !(key && c.saved.key))
       // Identical USB bridges can lack a unique serial number. Never guess between cards.
-      if (matches.length !== 1) return
-      card = matches[0]
+      if (matches.length === 1) card = matches[0]
+      else if (!desktop || matches.length) return
     }
     if (card?.session || session.ended) return
     if (!card) {
@@ -124,6 +129,10 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
       card = cardFor(saved)
     }
     remembered.set(handle, card.saved.id)
+    if (key && card.saved.key !== key) {
+      card.saved.key = key
+      localStorage.setItem(prefix + card.saved.id, JSON.stringify(card.saved))
+    }
     card.session = session
     const failed = err => { if (card.session === session) void disconnect(card, err) }
     session.onEnd = failed
@@ -187,7 +196,7 @@ async function restore(handle, usb) {
     const id = serialIds[c.saved.kind] ?? serialIds.ch552
     return c.saved.kind !== "distance" && info.usbVendorId === id.usbVendorId && info.usbProductId === id.usbProductId
   })
-  if (possible) await attach(handle, usb, {restoring:true}).catch(() => {})
+  if (possible || (desktop && !usb)) await attach(handle, usb, {restoring:true}).catch(() => {})
 }
 for (const [api, usb] of [[navigator.serial,false],[navigator.usb,true]]) {
   if (!api) continue

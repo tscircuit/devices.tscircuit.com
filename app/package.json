@@ -1,0 +1,44 @@
+{
+  "name": "@tscircuit/devices",
+  "version": "0.0.1",
+  "description": "Library, CLI and desktop app for tscircuit USB devices and motor controllers",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "tscircuit-devices": "dist/cli/main.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/lib/index.d.ts",
+      "default": "./dist/lib/index.js"
+    },
+    "./sim": {
+      "types": "./dist/lib/sim/index.d.ts",
+      "default": "./dist/lib/sim/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "ui",
+    "sites"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/cli/main.ts",
+    "app": "node src/cli/main.ts app",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "build": "rm -rf dist && tsc -p tsconfig.build.json",
+    "sync-sites": "node scripts/sync-sites.ts"
+  },
+  "dependencies": {
+    "serialport": "13.0.0"
+  },
+  "devDependencies": {
+    "@types/bun": "latest",
+    "@types/node": "^24",
+    "typescript": "^5.9"
+  }
+}
