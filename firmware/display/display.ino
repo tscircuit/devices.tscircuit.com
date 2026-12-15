@@ -7,6 +7,7 @@ static uint32_t lastByte;
 static uint8_t sleeping=1;
 static uint8_t brightness = 100;
 static uint8_t frameVisible;
+static uint8_t welcomeVisible;
 
 static void driveBacklight(uint8_t level) {
   if (level == 0 || level == 100) {
@@ -18,7 +19,7 @@ static void driveBacklight(uint8_t level) {
   }
 }
 static void blankBacklight(void) {
-  frameVisible = 0;
+  welcomeVisible = frameVisible = 0;
   driveBacklight(0);
 }
 static void lcd_write(uint8_t b){P1=b;P3_2=0;__asm__("nop\n nop\n");P3_2=1;}
@@ -40,12 +41,14 @@ static const __code uint8_t panelSettings[] = {
   0xf7, 0x4, 0xa9, 0x51, 0x2c, 0x82,
 };
 #include "media.h"
+#include "welcome.h"
 static void reply(uint8_t status){USBSerial_write(0xac);USBSerial_write(sequence);USBSerial_write(status);USBSerial_flush();}
 static uint8_t execute(void){
  uint8_t i;
  if(opcode==0x20 && length==1 && payload[0]<=1){P3_5=!payload[0];return 0;}
  if(opcode==1 && length==0){lcd_reset();return 0;}
  if(sleeping)return 5;
+ welcomeVisible=0;
  if(opcode==2 && length>=1){lcd_command(payload[0]);for(i=1;i<length;i++)lcd_write(payload[i]);return 0;}
  if(opcode==3 && length>=1){for(i=0;i<length;i++)lcd_write(payload[i]);return 0;}
  if(opcode==4 && length==1 && payload[0]<=1){frameVisible=payload[0];driveBacklight(frameVisible ? brightness : 0);return 0;}
@@ -69,6 +72,14 @@ void loop(){
   return;
  }
  if(!UsbConfig){remaining=0;used=overflow=0;P3_5=1;blankBacklight();P3_1=0;sleeping=1;frame_reset();return;}
+ // Wait for USB configuration. The welcome screen needs no serial connection.
+ if(sleeping){
+  initPanel();
+  welcomeScreen();
+  if(!UsbConfig || (USB_MIS_ST & bUMS_SUSPEND))return;
+  welcomeVisible=frameVisible=1;
+  driveBacklight(brightness);
+ }
  if(state && (uint32_t)(millis()-lastByte)>250)frame_reset();
  if(remaining && (uint32_t)(millis()-lastByte)>3000){remaining=0;say("ERR frame timeout");}
  if(USBSerial_available()) lastByte=millis();

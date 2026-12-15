@@ -66,6 +66,20 @@ static void brightnessCommand(void) {
   USBSerial_write('\n');
   USBSerial_flush();
 }
+// All these boards share the same USB descriptor. Read the factory ID
+// so the console can bind a saved frame to the correct physical display.
+static void displayUid(void) {
+  const __code uint8_t *uid = (const __code uint8_t *)ROM_CHIP_ID_LO;
+  static const __code char digits[] = "0123456789ABCDEF";
+  uint8_t i;
+  USBSerial_write('U'); USBSerial_write('I'); USBSerial_write('D'); USBSerial_write(' ');
+  for (i=0; i<4; i++) {
+    USBSerial_write(digits[uid[i] >> 4]);
+    USBSerial_write(digits[uid[i] & 15]);
+  }
+  USBSerial_write('\n');
+  USBSerial_flush();
+}
 static void textByte(uint8_t b) {
   if (b != '\r' && b != '\n') {
     if (b < 32 || b > 126 || used >= sizeof(line)-1) overflow = 1;
@@ -75,13 +89,15 @@ static void textByte(uint8_t b) {
   if (!used && !overflow) return;
   line[used] = 0;
   if (overflow) say("ERR invalid command");
-  else if (!strcmp(line, "id")) say("DEVICE tscircuit display 1.1.0");
-  else if (!strcmp(line, "help")) say("id | init | brightness [0-100] | image (480x320 RGB565 BE) | video (120x80 RGB565 BE); wait READY then send pixels");
+  else if (!strcmp(line, "id")) say("DEVICE tscircuit display 1.2.0");
+  else if (!strcmp(line, "uid")) displayUid();
+  else if (!strcmp(line, "help")) say("id | uid | init | brightness [0-100] | image (480x320 RGB565 BE) | video (120x80 RGB565 BE); wait READY then send pixels");
   else if (!strncmp(line, "brightness", 10)) brightnessCommand();
-  else if (!strcmp(line, "init")) { initPanel(); say("OK init"); }
+  else if (!strcmp(line, "init")) { if (!welcomeVisible) initPanel(); say("OK init"); }
   else if (!strcmp(line, "image") || !strcmp(line, "video")) {
     if (sleeping) say("ERR init required");
     else {
+      welcomeVisible = 0;
       videoMode = line[0] == 'v'; rowBytes = 0;
       remaining = videoMode ? 19200UL : 307200UL;
       window(); say("READY");

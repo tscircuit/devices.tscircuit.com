@@ -39,13 +39,20 @@ The 3.5-inch IPS color display and its USB-C controller board are both included.
 
 With USB unplugged, seat and latch the ribbon in the 50-pin connector. Choose **Add device → Flex display** and select **Test pattern**. You can then choose a local image or video and set backlight brightness. Support the panel separately and leave room for the flex to bend.
 
+### After reconnecting
+
+Firmware 1.2.0 displays color bars and the console URL when the USB host configures the board. Open the [device console](https://devices.tscircuit.com) in the same browser to restore your last image. The transfer can take several seconds.
+
+**Restore last image on reconnect** saves one completed image per display card in this browser. When video stops, the saved image is its last completed frame. Uncheck the option to forget the image. Removing the card also deletes the saved image. Firmware 1.2.0 identifies each board separately. With older firmware you may need to select the board manually.
+
 ## Protocol
 
 **USB serial** · 115200 baud · DTR on. Send one ASCII command per line, ending in LF (`\n`).
 
 | Command | Purpose | Reply |
 | --- | --- | --- |
-| `id` | Identify the device and firmware. | `DEVICE tscircuit display 1.1.0` |
+| `id` | Identify the device and firmware. | `DEVICE tscircuit display 1.2.0` |
+| `uid` | Read the factory ID on firmware 1.2.0 and later. | `UID` followed by a space and eight hexadecimal digits. |
 | `help` | List supported commands. | One line of command syntax. |
 | `init` | Initialize the panel before sending pixels. | `OK init` |
 | `brightness` | Read the backlight setting. | `BRIGHTNESS N` (0–100) |

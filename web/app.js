@@ -1,5 +1,6 @@
 import {isContactSwitch, openSwitch, startSwitch} from "./contact-switch.js"
 import {DistanceSensor} from "./distance/sensor.js"
+import {displayMemory} from "./display/memory.js"
 import {identifySerial} from "./serial.js"
 import {startRanging, startSerial} from "./device-controls.js"
 
@@ -25,6 +26,7 @@ function usesUsb(kind) {
 }
 const cards = new Map()
 const claimed = new Set()
+const closing = new WeakMap()
 const remembered = new WeakMap()
 const prefix = "tscircuit.device."
 const el = id => document.getElementById(id)
@@ -36,6 +38,7 @@ function cardFor(saved) {
   const root = host.attachShadow({mode:"open"})
   root.append(el("card").content.cloneNode(true))
   const card = {saved, host, root}
+  if (saved.kind === "display") card.frames = displayMemory(saved.id)
   cards.set(saved.id, card)
   root.getElementById("name").textContent = saved.name
   root.getElementById("reconnect").onclick = () => card.session ? disconnect(card) : choose(saved.kind, card)
@@ -45,6 +48,7 @@ function cardFor(saved) {
     host.remove()
     el("empty").hidden = cards.size > 0
     await disconnect(card)
+    await card.frames?.remove()
   }
   el("devices").append(host)
   el("empty").hidden = true
@@ -60,11 +64,16 @@ async function disconnect(card, error) {
   card.root.getElementById("live").hidden = true
   const button = card.root.getElementById("reconnect")
   button.disabled = true
-  try { await s.close() } finally {
+  const closed = s.close()
+  closing.set(s.handle, closed)
+  try { await closed } finally {
+    closing.delete(s.handle)
     claimed.delete(s.handle)
-    button.disabled = false
-    button.textContent = "Connect"
-    card.root.getElementById("state").textContent = error ? "Disconnected · " + error.message : "Disconnected"
+    if (!card.session) {
+      button.disabled = false
+      button.textContent = "Connect"
+      card.root.getElementById("state").textContent = error ? "Disconnected · " + error.message : "Disconnected"
+    }
   }
 }
 
@@ -94,6 +103,8 @@ async function openDevice(handle, usb, requested) {
 }
 
 async function attach(handle, usb, {requested, target, restoring = false} = {}) {
+  // Chrome may reuse the serial handle before its previous reader has shut down.
+  if (closing.has(handle)) await closing.get(handle)
   if (claimed.has(handle)) {
     if (!restoring) el("notice").textContent = "That device is already connected or connecting."
     return
@@ -106,13 +117,28 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
     if (!Object.hasOwn(names, kind)) throw Error("Unrecognized device identity.")
     if (requested && requested !== kind) throw Error("Selected " + names[kind] + ". Choose " + names[requested] + " instead.")
     if (target && !cards.has(target.saved.id)) return
+    // A USB handle (and even the serial string "CH55x") can be reused
+    // for a different board. A paired display must match its factory ID.
     const previous = cards.get(remembered.get(handle))
-    let card = target || (previous?.saved.kind === kind ? previous : null)
+    const matches = [...cards.values()].filter(c => c.saved.kind === kind)
+    const paired = session.displayUid && matches.find(c => c.saved.displayUid === session.displayUid)
+    if (target && ((paired && paired !== target) ||
+        (target.saved.displayUid && target.saved.displayUid !== session.displayUid))) {
+      throw Error("That display belongs to a different card. Use its card or Add device.")
+    }
+    let card = target || paired
+    if (!card && previous?.saved.kind === kind && previous.saved.displayUid === session.displayUid) card = previous
     if (restoring && !card) {
-      const matches = [...cards.values()].filter(c => c.saved.kind === kind)
-      // Identical USB bridges can lack a unique serial number. Never guess between cards.
-      if (matches.length !== 1) return
-      card = matches[0]
+      // Never guess between legacy cards without a unique ID.
+      const available = matches.filter(c => !c.saved.displayUid)
+      if (available.length !== 1) {
+        if (kind === "display" && matches.length) {
+          el("notice").textContent = available.length ? "Choose Connect on the matching display card." :
+            "This display has no matching card. Choose Add device to pair it."
+        }
+        return
+      }
+      card = available[0]
     }
     if (card?.session || session.ended) return
     if (!card) {
@@ -123,6 +149,17 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
       localStorage.setItem(prefix + saved.id, JSON.stringify(saved))
       card = cardFor(saved)
     }
+    if (session.displayUid && !card.saved.displayUid) {
+      // A legacy frame has no factory ID. Never move it to a different board.
+      await card.frames.ready
+      if (!cards.has(card.saved.id) || card.session || session.ended) return
+      if (card.frames.pixels) {
+        el("notice").textContent = "This card has an image from an unidentified board. Choose Add device to pair the new display."
+        return
+      }
+      card.saved.displayUid = session.displayUid
+      localStorage.setItem(prefix + card.saved.id, JSON.stringify(card.saved))
+    }
     remembered.set(handle, card.saved.id)
     card.session = session
     const failed = err => { if (card.session === session) void disconnect(card, err) }
@@ -130,8 +167,9 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
     const r = card.root
     r.getElementById("state").textContent = session.version ? "Connected · Firmware " + session.version : "Connected"
     r.getElementById("reconnect").textContent = "Disconnect"
+    r.getElementById("reconnect").disabled = false
     r.getElementById("live").hidden = false
-    card.cleanup = kind === "distance" ? startRanging(r,session,failed) : isContactSwitch(kind) ? startSwitch(r,session,failed) : startSerial(r,session,failed)
+    card.cleanup = kind === "distance" ? startRanging(r,session,failed) : isContactSwitch(kind) ? startSwitch(r,session,failed) : startSerial(r,session,failed,card.frames)
     attached = true
   } finally {
     if (!attached) {

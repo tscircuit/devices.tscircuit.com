@@ -1,0 +1,185 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Display reconnect tests</title>
+<pre id="results">Running display tests…
+</pre>
+<script type="module">
+// Serve the repository root on a fresh localhost port and visit
+// /tests/display-restore.html. Only simulated serial ports are used.
+const output = document.getElementById("results")
+const log = line => output.textContent += line + "\n"
+function check(value, name) {
+  if (!value) throw Error(name)
+  log("PASS " + name)
+}
+async function until(test) {
+  const deadline = performance.now()+5000
+  while (!test()) {
+    if (performance.now() > deadline) throw Error("Timeout waiting for " + test)
+    await new Promise(resolve => setTimeout(resolve, 15))
+  }
+}
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+const serial = new EventTarget()
+const ports = []
+serial.getPorts = async () => ports
+serial.requestPort = async () => ports.at(-1)
+function display(uid) {
+  const port = new EventTarget()
+  let rx, expected = 0
+  Object.assign(port, {
+    uid, frames:[], writes:[],
+    getInfo: () => ({usbVendorId:0x1209,usbProductId:0xc550}),
+    async open() {
+      expected = 0
+      const line = text => rx.enqueue(new TextEncoder().encode(text + "\n"))
+      port.readable = new ReadableStream({start(c){ rx=c }})
+      port.writable = new WritableStream({write(bytes) {
+        if (expected) {
+          if (expected !== bytes.length) throw Error("Invalid frame size")
+          expected = 0
+          if (port.fail) return line("ERR interrupted")
+          port.frames.push(bytes.slice())
+          if (bytes.length===19200) return new Promise(resolve=>setTimeout(()=>{line("OK frame");resolve()},25))
+          line("OK frame")
+          return
+        }
+        const cmd = new TextDecoder().decode(bytes).trim()
+        port.writes.push(cmd)
+        if (cmd === "id") line("DEVICE tscircuit display " + (port.uid ? "1.2.0" : "1.1.0"))
+        else if (cmd === "uid") line("UID " + port.uid)
+        else if (cmd === "init") line("OK init")
+        else if (cmd === "brightness") line("BRIGHTNESS 100")
+        else if (cmd === "image" || cmd === "video") {
+          expected = cmd === "image" ? 307200 : 19200
+          line("READY")
+        } else throw Error("Unexpected " + cmd)
+      }})
+    },
+    async setSignals(){},
+    async close(){await delay(50)},
+    event(name) {
+      // A Web Serial event bubbles from its port to navigator.serial.
+      const e = new Event(name)
+      Object.defineProperty(e,"target",{value:port})
+      serial.dispatchEvent(e)
+    }
+  })
+  return port
+}
+const roots = () => [...document.querySelectorAll(".device-card")].map(el => el.shadowRoot)
+const field = (i,id) => roots()[i]?.getElementById(id)
+const status = (i,msg) => field(i,"media-state")?.textContent === msg && !field(i,"pattern").disabled
+const ready = i => status(i,"Choose an image or video, or send the test pattern.")
+const restored = i => status(i,"Last image restored.")
+function add(port) {
+  ports.push(port)
+  document.getElementById("add").click()
+  ;[...document.querySelectorAll("#choices button")].find(b=>b.textContent==="Flex display").click()
+}
+try {
+  if (!["127.0.0.1","localhost"].includes(location.hostname) || Object.keys(localStorage).some(k=>k.startsWith("tscircuit.device."))) throw Error("Use a fresh localhost port")
+  Object.defineProperty(navigator,"serial",{value:serial})
+  const html = await (await fetch("../web/index.html")).text()
+  const page = new DOMParser().parseFromString(html, "text/html")
+  page.getElementById("card").content.querySelector("link").href = "../web/style.css"
+  document.body.append(page.querySelector("main"),page.querySelector("template"))
+  await import("../web/app.js")
+  const a=display("A1234567"), b=display("B1234567")
+  add(a)
+  await until(()=>ready(0))
+  check(!a.frames.length && a.writes.includes("uid"),"new board keeps its firmware welcome screen")
+  field(0,"pattern").click()
+  await until(()=>status(0,"Image sent to display."))
+  const first = a.frames[0]
+  check(first.length===307200,"test pattern sent")
+  const {displayMemory} = await import("../web/display/memory.js")
+  const id = JSON.parse(localStorage[Object.keys(localStorage).find(k=>k.startsWith("tscircuit.device."))]).id
+  const readBack = async () => { const copy = displayMemory(id); await copy.ready; return copy }
+  check((await readBack()).pixels.every((v,i)=>v===first[i]),"storage round trip preserves RGB565 bytes")
+  a.event("disconnect")
+  a.event("connect")
+  await until(()=>restored(0))
+  check(a.frames.length===2 && a.frames[1].every((v,i)=>v===first[i]),"replug during close replays the exact frame")
+  add(b)
+  await until(()=>ready(1))
+  check(b.frames.length===0,"second display gets no pixels from first")
+  a.fail=true
+  const solid=document.createElement("canvas")
+  solid.width=solid.height=8
+  const paint=solid.getContext("2d")
+  paint.fillStyle="red"
+  paint.fillRect(0,0,8,8)
+  const png=await new Promise(resolve=>solid.toBlob(resolve))
+  function upload() {
+    const dt=new DataTransfer()
+    dt.items.add(new File([png],"red.png",{type:"image/png"}))
+    const file=field(0,"media-file")
+    file.files=dt.files
+    file.dispatchEvent(new Event("change"))
+  }
+  upload()
+  await until(()=>field(0,"state").textContent.startsWith("Disconnected"))
+  check((await readBack()).pixels.every((v,i)=>v===first[i]),"unacknowledged image cannot replace the last complete frame")
+  a.fail=false
+  a.event("connect")
+  await until(()=>restored(0))
+  upload()
+  await until(()=>status(0,"Image sent to display."))
+  const red=a.frames.at(-1)
+  check(red[0]===0 && red[480]===248 && red[481]===0,"letterboxed uploaded image replaced test pattern")
+  a.event("disconnect")
+  b.event("disconnect")
+  await until(()=>field(0,"state").textContent==="Disconnected" && field(1,"state").textContent==="Disconnected")
+  a.uid="B1234567"
+  a.event("connect")
+  await until(()=>ready(1))
+  check(a.frames.at(-1)===red,"reused USB handle follows board ID")
+  b.uid="A1234567"
+  b.event("connect")
+  await until(()=>restored(0))
+  check(b.frames[0].every((v,i)=>v===red[i]),"swapped port restores the correct board’s image")
+  // Generate a local video rather than requiring camera or file permissions.
+  const stream = solid.captureStream(15)
+  const recorder = new MediaRecorder(stream,{mimeType:"video/webm"})
+  const chunks=[]
+  recorder.ondataavailable = e => chunks.push(e.data)
+  const stopped = new Promise(resolve => recorder.onstop = resolve)
+  recorder.start()
+  for (let i=0;i<5;i++) {
+    paint.fillStyle=i%2 ? "blue" : "yellow"
+    paint.fillRect(0,0,8,8)
+    await delay(80)
+  }
+  recorder.stop()
+  await stopped
+  stream.getTracks().forEach(track=>track.stop())
+  const clip=new DataTransfer()
+  clip.items.add(new File(chunks,"clip.webm",{type:"video/webm"}))
+  const videoFile=field(0,"media-file")
+  videoFile.files=clip.files
+  videoFile.dispatchEvent(new Event("change"))
+  await until(()=>b.frames.at(-1).length===19200)
+  field(0,"video-stop").click()
+  await until(()=>!field(0,"pattern").disabled)
+  const videoFrame=b.frames.at(-1)
+  b.event("disconnect")
+  b.event("connect")
+  await until(()=>restored(0))
+  check(videoFrame!==b.frames.at(-1) && b.frames.at(-1).every((v,i)=>v===videoFrame[i]),"video restores the last acknowledged frame without playback")
+  field(0,"restore-frame").click()
+  await until(()=>field(0,"storage-note").textContent.startsWith("Off"))
+  const cleared=await readBack()
+  check(!cleared.enabled && !cleared.pixels,"opt-out forgets pixels")
+  const old = display()
+  add(old)
+  await until(()=>ready(2))
+  check(!old.writes.includes("uid"),"legacy display still connects")
+  for (const root of roots()) root.getElementById("remove").click()
+  await delay(200)
+  check((await readBack()).enabled && !roots().length,"removing the card deletes its stored record")
+  log("ALL PASSED")
+} catch (e) {
+  log("FAIL "+e.message+"\n"+e.stack)
+}
+</script>

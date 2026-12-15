@@ -37,7 +37,9 @@
 <input type="range" id="brightness" min="0" max="100" value="100"></div>
 <div class="media-controls"><label>Image or video <input id="media-file" type="file" accept="image/*,video/*"></label>
 <button id="pattern">Test pattern</button><button id="video-stop" disabled>Stop video</button></div>
-<p id="media-state" role="status"></p></section>
+<p id="media-state" role="status"></p>
+<label class="remember"><input id="restore-frame" type="checkbox" checked>Restore last image on reconnect</label>
+<small id="storage-note"></small></section>
 <section id="buzzer" hidden><h2>Buzzer</h2><form id="play"><label>Duration (ms)<input id="duration" type="number" required min="0" max="10000" value="250"></label><label id="rate-field" hidden><span id="rate-label">Frequency (Hz)</span><input id="rate" type="number" min="20" max="2000" placeholder="Off"></label><button>Beep</button><button type="button" data-command="stop">Stop</button></form><div class="led">Status LED <button data-command="led on">On</button><button data-command="led off">Off</button></div></section>
 <section id="wifi-controls" hidden><h2>Wi-Fi</h2>
 <div><button data-command="wifi scan">Scan networks</button> <button data-command="wifi status">Connection status</button> <button data-command="devices">List USB devices</button></div>

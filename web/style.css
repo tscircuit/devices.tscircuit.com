@@ -55,3 +55,7 @@ dialog form { margin-top: 0; justify-content: space-between; align-items: center
 #choices button { text-align: left }
 
 .docs-link { float: right; color: #345878; font-size: .9rem; line-height: 2; }
+
+.remember { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-weight: 550 }
+.remember input { width: 16px; height: 16px; margin: 0; accent-color: #235cc0 }
+#storage-note { display: block; color: #4a596d; margin-left: 23px }

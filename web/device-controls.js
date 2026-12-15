@@ -1,9 +1,9 @@
 import {displayControls} from "./display/player.js"
 import {distanceHistory} from "./distance/history.js"
 
-export function startSerial(root, s, failed) {
+export function startSerial(root, s, failed, frames) {
   const el = id => root.getElementById(id)
-  const display = displayControls(root)
+  const display = displayControls(root, frames)
   const log = el("log")
   let ack
   function record(line) {
@@ -57,6 +57,7 @@ export function startSerial(root, s, failed) {
   el("rate").value = ""
   log.textContent = ""
   record("DEVICE tscircuit " + s.kind + " " + s.version)
+  if (s.displayUid) record("UID " + s.displayUid)
   s.onLine = line => {
     if ((s.kind === "encoder" || s.kind === "potentiometer") && line.startsWith("{")) {
       try {

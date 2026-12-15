@@ -1,4 +1,6 @@
-export function displayControls(root) {
+import {drawTestPattern} from "./pattern.js"
+
+export function displayControls(root, frames) {
   const el = id => root.getElementById(id)
   const canvas = el("screen")
   const ctx = canvas.getContext("2d", {willReadFrequently: true})
@@ -15,18 +17,7 @@ export function displayControls(root) {
       const scale = Math.min(width / w, height / h)
       ctx.drawImage(source, (width - w * scale) / 2, (height - h * scale) / 2, w * scale, h * scale)
     } else {
-      const colors = ["#fff", "#ff0", "#0ff", "#0f0", "#f0f", "#f00", "#00f", "#111"]
-      colors.forEach((color, i) => {
-        ctx.fillStyle = color
-        ctx.fillRect(i * width / 8, 0, width / 8, height)
-      })
-      ctx.fillStyle = "#18212e"
-      ctx.fillRect(0, height * 0.67, width, height * 0.33)
-      ctx.fillStyle = "#fff"
-      ctx.font = "bold 28px system-ui"
-      ctx.fillText("tscircuit", 22, height - 53)
-      ctx.font = "16px system-ui"
-      ctx.fillText("Flex display  /  480 × 320", 22, height - 23)
+      drawTestPattern(ctx)
     }
     const rgba = ctx.getImageData(0, 0, width, height).data
     const bytes = new Uint8Array(width * height * 2)
@@ -35,6 +26,23 @@ export function displayControls(root) {
       bytes[j++] = ((rgba[i + 1] & 0x1c) << 3) | (rgba[i + 2] >> 3)
     }
     return bytes
+  }
+
+  // Decode only for the preview. The board receives the exact bytes it
+  // acknowledged, without another canvas resize or color conversion.
+  function preview(pixels) {
+    const small = pixels.length === 19200
+    canvas.width = small ? 120 : 480
+    canvas.height = small ? 80 : 320
+    const img = ctx.createImageData(canvas.width, canvas.height)
+    for (let i = 0, j = 0; i < pixels.length; i += 2) {
+      const color = (pixels[i] << 8) | pixels[i+1]
+      img.data[j++] = (color >> 11) * 255 / 31
+      img.data[j++] = ((color >> 5) & 63) * 255 / 63
+      img.data[j++] = (color & 31) * 255 / 31
+      img.data[j++] = 255
+    }
+    ctx.putImageData(img, 0, 0)
   }
 
   function reportBrightness(level) {
@@ -76,19 +84,56 @@ export function displayControls(root) {
     }
     if (supportsBrightness) writeCommand("brightness")
     file.value = ""
-    file.disabled = pattern.disabled = false
+    const restore = el("restore-frame")
+    function lock(locked) {
+      file.disabled = pattern.disabled = restore.disabled = locked
+      busy(locked)
+    }
+    function storageNote() {
+      if (active !== player) return
+      restore.checked = frames.enabled
+      el("storage-note").textContent = !frames.persistent ? "Browser storage unavailable. Changes apply only in this tab."
+        : !frames.enabled ? "Off. No image is saved."
+        : frames.pixels ? "Last image saved in this browser. Uncheck to forget it."
+        : "This browser will save one image for this display."
+    }
+    restore.onchange = async () => {
+      await frames.setEnabled(restore.checked)
+      storageNote()
+    }
+    // Keep only the last acknowledged video frame, and avoid writing to
+    // browser storage on every video frame.
+    function saveVideoFrame() {
+      if (!player.lastVideo) return
+      const last = player.lastVideo
+      player.lastVideo = null
+      return frames.save(last)
+    }
+    window.addEventListener("pagehide", saveVideoFrame)
+    player.cleanup = () => {
+      window.removeEventListener("pagehide", saveVideoFrame)
+      saveVideoFrame()
+    }
+    lock(true)
     stop.disabled = true
     ctx.clearRect(0, 0, canvas.width, canvas.height)
-    el("media-state").textContent = "Choose an image or video, or send the test pattern."
-    async function play(media) {
+    el("media-state").textContent = "Checking for a saved image…"
+    frames.ready.then(() => {
+      if (active !== player) return
+      storageNote()
+      lock(false)
+      if (frames.enabled && frames.pixels) play(null, frames.pixels)
+      else el("media-state").textContent = "Choose an image or video, or send the test pattern."
+    })
+    async function play(media, saved) {
       if (active !== player || file.disabled) return
       player.streaming = true
-      busy(true)
-      file.disabled = pattern.disabled = true
+      lock(true)
       player.stopped = false
       let video, bitmap, url
       try {
-        el("media-state").textContent = "Preparing display…"
+        el("media-state").textContent = saved ? "Restoring last image…" : "Preparing display…"
+        if (saved) preview(saved)
         if (media?.type.startsWith("video/")) {
           video = document.createElement("video")
           video.muted = true
@@ -102,6 +147,7 @@ export function displayControls(root) {
         if (active !== player) return
         if (!player.initialized) {
           await exchange("init", "OK init")
+          if (active !== player) return
           player.initialized = true
         }
         stop.disabled = !video
@@ -109,14 +155,19 @@ export function displayControls(root) {
         if (video) await video.play()
         do {
           if (active !== player || player.stopped) break
-          const pixels = draw(video || bitmap, video ? 120 : 480, video ? 80 : 320)
-          el("media-state").textContent = video ? "Playing · frame " + (count + 1) : "Sending image…"
-          await exchange(video ? "video" : "image", "READY")
+          const pixels = saved || draw(video || bitmap, video ? 120 : 480, video ? 80 : 320)
+          if (!saved) el("media-state").textContent = video ? "Playing · frame " + (count + 1) : "Sending image…"
+          await exchange(pixels.length === 19200 ? "video" : "image", "READY")
+          if (active !== player) return
           await exchange(pixels, "OK frame")
+          if (active !== player) return
+          if (video) player.lastVideo = pixels
+          else if (!saved) await frames.save(pixels)
+          if (active !== player) return
           await flushBrightness()
           count++
         } while (video && !video.ended)
-        if (active === player) el("media-state").textContent = video ? count + " video frames sent." : "Image sent to display."
+        if (active === player) el("media-state").textContent = saved ? "Last image restored." : video ? count + " video frames sent." : "Image sent to display."
       } catch (err) {
         if (active === player) el("media-state").textContent = err.message
       } finally {
@@ -124,11 +175,13 @@ export function displayControls(root) {
         if (url) URL.revokeObjectURL(url)
         bitmap?.close()
         if (active === player) {
-          file.disabled = pattern.disabled = false
+          await saveVideoFrame()
+          if (active !== player) return
+          storageNote()
           stop.disabled = true
           player.streaming = false
           scheduleBrightness()
-          busy(false)
+          lock(false)
         }
       }
     }
@@ -138,6 +191,7 @@ export function displayControls(root) {
   }
 
   function hideDisplay() {
+    active?.cleanup()
     active = undefined
     el("display").hidden = true
   }
