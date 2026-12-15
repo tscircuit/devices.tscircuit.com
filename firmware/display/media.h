@@ -89,7 +89,7 @@ static void textByte(uint8_t b) {
   if (!used && !overflow) return;
   line[used] = 0;
   if (overflow) say("ERR invalid command");
-  else if (!strcmp(line, "id")) say("DEVICE tscircuit display 1.2.0");
+  else if (!strcmp(line, "id")) say("DEVICE tscircuit display 1.2.1");
   else if (!strcmp(line, "uid")) displayUid();
   else if (!strcmp(line, "help")) say("id | uid | init | brightness [0-100] | image (480x320 RGB565 BE) | video (120x80 RGB565 BE); wait READY then send pixels");
   else if (!strncmp(line, "brightness", 10)) brightnessCommand();

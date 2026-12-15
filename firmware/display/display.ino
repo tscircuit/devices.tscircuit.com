@@ -2,7 +2,7 @@
 // P1[7:0]=D[7:0], P3.2=WR, P3.3=DC, P3.1=RESET, P3.4=backlight.
 #include "src/userUsbCdc/USBCDC.h"
 #include "frame.h"
-extern __xdata volatile uint8_t UsbConfig;
+extern __xdata volatile uint8_t UsbConfig, controlLineState;
 static uint32_t lastByte;
 static uint8_t sleeping=1;
 static uint8_t brightness = 100;
@@ -63,7 +63,7 @@ void setup(){
  USBInit();
 }
 void loop(){
- uint8_t result;
+ uint8_t result, available;
  if(USB_MIS_ST & bUMS_SUSPEND){
   remaining=0;used=overflow=0;P3_5=1;blankBacklight();if(!sleeping){lcd_command(0x28);lcd_command(0x10);sleeping=1;}frame_reset();
   SAFE_MOD=0x55;SAFE_MOD=0xaa;WAKE_CTRL=bWAK_BY_USB;SAFE_MOD=0;
@@ -80,14 +80,29 @@ void loop(){
   welcomeVisible=frameVisible=1;
   driveBacklight(brightness);
  }
+ // Read one endpoint packet per pass. An arrival between two separate
+ // availability checks used to bypass the timestamp update entirely.
+ available=USBSerial_available();
+ if(!(controlLineState & 1)){
+  // A closed port may have left an unfinished frame or command. Discard
+  // its tail so a new session's id command cannot be mistaken for pixels.
+  remaining=0;used=overflow=rowBytes=0;frame_reset();
+  while(available--)USBSerial_read();
+  return;
+ }
  if(state && (uint32_t)(millis()-lastByte)>250)frame_reset();
- if(remaining && (uint32_t)(millis()-lastByte)>3000){remaining=0;say("ERR frame timeout");}
- if(USBSerial_available()) lastByte=millis();
- while(USBSerial_available()){
+ if(!available){
+  if(remaining && (uint32_t)(millis()-lastByte)>3000){
+   remaining=0;rowBytes=0;say("ERR frame timeout");
+  }
+  return;
+ }
+ while(available--){
   uint8_t b=(uint8_t)USBSerial_read();
   if(remaining){pixels(b);continue;}
   if(!state && b!=0xa5){textByte(b);continue;}
   result=frame_byte(b);
   if(result==1)reply(execute());else if(result)reply(result);
  }
+ lastByte=millis();
 }

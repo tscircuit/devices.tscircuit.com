@@ -41,9 +41,9 @@ With USB unplugged, seat and latch the ribbon in the 50-pin connector. Choose **
 
 ### After reconnecting
 
-Firmware 1.2.0 displays color bars and the console URL when the USB host configures the board. Open the [device console](https://devices.tscircuit.com) in the same browser to restore your last image. The transfer can take several seconds.
+Firmware 1.2.0 and later display color bars and the console URL when the USB host configures the board. Open the [device console](https://devices.tscircuit.com) in the same browser to restore your last image. The transfer can take several seconds.
 
-**Restore last image on reconnect** saves one completed image per display card in this browser. When video stops, the saved image is its last completed frame. Uncheck the option to forget the image. Removing the card also deletes the saved image. Firmware 1.2.0 identifies each board separately. With older firmware you may need to select the board manually.
+**Restore last image on reconnect** saves one completed image per display card in this browser. When video stops, the saved image is its last completed frame. Uncheck the option to forget the image. Removing the card also deletes the saved image. Firmware 1.2.0 and later identify each board separately. With older firmware you may need to select the board manually.
 
 ## Protocol
 
@@ -51,7 +51,7 @@ Firmware 1.2.0 displays color bars and the console URL when the USB host configu
 
 | Command | Purpose | Reply |
 | --- | --- | --- |
-| `id` | Identify the device and firmware. | `DEVICE tscircuit display 1.2.0` |
+| `id` | Identify the device and firmware. | `DEVICE tscircuit display 1.2.1` |
 | `uid` | Read the factory ID on firmware 1.2.0 and later. | `UID` followed by a space and eight hexadecimal digits. |
 | `help` | List supported commands. | One line of command syntax. |
 | `init` | Initialize the panel before sending pixels. | `OK init` |
@@ -61,6 +61,8 @@ Firmware 1.2.0 displays color bars and the console URL when the USB host configu
 | `video` | Begin a 120 × 80 video frame. Send 19200 bytes. | `READY`, then `OK frame` after the payload. |
 
 ### Sending a frame
+
+Keep DTR enabled throughout the transfer. Starting with firmware 1.2.1, closing the serial port and dropping DTR discards partial input. After reconnecting, initialize the panel and send a complete frame.
 
 Send `init` and wait for `OK init`. Send `image` or `video` and wait for `READY` before writing pixels. Write RGB565 in row order, high byte first, with no trailing newline. Wait for `OK frame` before sending the next command. Video frames expand to fill the panel and carry no audio.
 
