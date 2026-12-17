@@ -15,11 +15,21 @@ A roller-lever switch for detecting when a moving part reaches a stop.
 
 **Modeled roller-lever height: approximately 14.8 mm above the component-side PCB surface** in the illustrated position. Allow space for the roller and lever through their full stroke.
 
-## Usage
+## CH552E revision
+
+Choose **Add device → Auto Detect** and select **tscircuit Limit Switch**. If prompted for serial access, select the same board again. The dashboard reads the device type and individual ID without asking you to move the control.
+
+The LED lights when the normally closed contact opens, including when the lever is pressed. This works on USB power alone.
+
+Open USB CDC at 115200 baud with DTR asserted. Send newline-terminated `id` for `DEVICE tscircuit limit 1.0.0` and `uid` for the eight-digit hexadecimal ID. The board sends `STATE 1` for active and `STATE 0` for inactive on changes and every 250 ms. See the [firmware and programming guide](https://github.com/tscircuit/basic-usbc-devices/tree/285b412d6b9a8f79b544fac1b1014ac6fefa2d1e/firmware/contact).
+
+The drawings and PDF show the earlier CH340C revision. Both revisions use the mounting dimensions below.
+
+## CH340C usage
 
 Choose **Add device → Limit switch**. Press the lever until it clicks, then release it. Place the stop so it trips the lever before the end of travel. The normally closed contact changes the sense of CTS compared with the pushbutton.
 
-## Protocol
+## CH340C protocol
 
 **USB contact input.** Read the clear-to-send signal (CTS) to get the switch state.
 

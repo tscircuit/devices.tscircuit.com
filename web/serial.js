@@ -1,3 +1,4 @@
+import {isContactSwitch} from "./contact-switch.js"
 const encoder = new TextEncoder()
 export async function identifySerial(port) {
   await port.open({baudRate: 115200})
@@ -5,6 +6,7 @@ export async function identifySerial(port) {
   const session = {port, onLine() {}, onEnd() {}}
   async function close() {
     if (!closing) closing = (async () => {
+      if (session.contactUid) await port.setSignals({dataTerminalReady:false}).catch(() => {})
       try { await reader?.cancel() } catch {}
       await session.readTask
       writer?.releaseLock()
@@ -59,10 +61,13 @@ export async function identifySerial(port) {
     })()
     const [,kind,version] = await query("id", /^DEVICE tscircuit ([\w-]+) ([\w.-]+)$/)
     const [major,minor] = version.split(".").map(Number)
-    if (kind === "display" && (major > 1 || major === 1 && minor >= 2)) {
+    const contact = isContactSwitch(kind)
+    if (contact || (kind === "display" && (major > 1 || major === 1 && minor >= 2))) {
       const [,uid] = await query("uid", /^UID ([0-9A-F]{8})$/)
-      if (uid === "00000000" || uid === "FFFFFFFF") throw Error("Invalid display ID.")
-      session.displayUid = uid
+      if (uid === "00000000" || uid === "FFFFFFFF")
+        throw Error(contact ? "Invalid switch ID." : "Invalid display ID.")
+      if (contact) session.contactUid = uid
+      else session.displayUid = uid
     }
     return Object.assign(session, {kind, version})
   } catch (err) {

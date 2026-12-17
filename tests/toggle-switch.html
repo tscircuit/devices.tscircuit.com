@@ -21,7 +21,8 @@ async function until(test) {
 try {
   if (!["localhost","127.0.0.1"].includes(location.hostname) || Object.keys(localStorage).some(k=>k.startsWith("tscircuit.device."))) throw Error("Use a fresh localhost port")
   const usb = !location.search.includes("serial")
-  const writes = []
+  const writes = [], commands = []
+  let uid = "5A1234AA", emit
   let state = false, fail = false, identity, closed = true
   const handle = {
     vendorId:0x1a86, productId:0x7523,
@@ -32,9 +33,13 @@ try {
       let stream
       handle.readable = new ReadableStream({start(c){stream=c}})
       handle.writable = new WritableStream({write(bytes){
-        if (new TextDecoder().decode(bytes)==="id\n" && identity) {
-          stream.enqueue(new TextEncoder().encode("DEVICE tscircuit "+identity+" 1.0.0\n"))
-        }
+        const cmd = new TextDecoder().decode(bytes).trim()
+        commands.push(cmd)
+        emit = text => stream.enqueue(new TextEncoder().encode(text+"\n"))
+        if (cmd==="id" && identity) emit("DEVICE tscircuit "+identity+" 1.0.0")
+        if (cmd==="uid") emit("UID "+uid)
+        if (cmd==="status") emit("STATE 1")
+        if (cmd.startsWith("led ")) emit("OK led="+cmd.slice(4))
       }})
     },
     async close(){closed=true},
@@ -53,12 +58,12 @@ try {
       return {status:"ok"}
     }
   }
-  const api = Object.assign(new EventTarget(),{
+  const makeApi = () => Object.assign(new EventTarget(),{
     async getDevices(){return []}, async getPorts(){return []},
     async requestDevice(){return handle}, async requestPort(){return handle}
   })
   Object.defineProperty(navigator,"platform",{value:usb?"MacIntel":"Win32"})
-  for (const kind of ["serial","usb"]) Object.defineProperty(navigator,kind,{value:api})
+  for (const kind of ["serial","usb"]) Object.defineProperty(navigator,kind,{value:makeApi()})
   const page=new DOMParser().parseFromString(await (await fetch("../web/index.html")).text(),"text/html")
   page.getElementById("card").content.querySelector("link").href="../web/style.css"
   document.body.append(page.querySelector("main"),page.querySelector("template"))
@@ -105,6 +110,13 @@ try {
   field("reconnect").click()
   await until(()=>writes.at(-1)===true)
   check(!field("led-follow").checked,"manual override survives reconnect")
+  field("reconnect").click()
+  await until(()=>closed)
+  const legacyEvent = new Event("connect")
+  Object.defineProperty(legacyEvent,usb ? "device" : "target",{value:handle})
+  navigator[usb ? "usb" : "serial"].dispatchEvent(legacyEvent)
+  await until(()=>!closed && writes.at(-1)===true)
+  check(!field("led-follow").checked,"remembered legacy handle reconnects")
   field("remove").click()
   await until(()=>writes.at(-1)===false && closed)
   document.getElementById("add").click()
@@ -174,6 +186,75 @@ try {
   await until(()=>document.querySelector(".device-card") && !field("encoder").hidden)
   check(field("name").textContent==="Rotary encoder","serial ID selects device type")
   field("remove").click()
+  await until(()=>closed)
+  async function addNative() {
+    auto()
+    if (usb) {
+      await until(()=>el("serial-permission").open)
+      el("serial-continue").click()
+    }
+  }
+  const cards = () => [...document.querySelectorAll(".device-card")].map(c=>c.shadowRoot)
+  const connected = i => cards()[i]?.getElementById("state").textContent.includes(uid)
+  identity = "toggle"
+  el("add").click()
+  ;[...el("choices").querySelectorAll("button")].find(b=>b.textContent==="Button").click()
+  if (usb) {
+    await until(()=>el("serial-permission").open)
+    el("serial-continue").click()
+  }
+  await until(()=>el("notice").textContent.includes("Selected Toggle Switch"))
+  check(closed && !cards().length,"manual selection rejects the wrong mechanism")
+  commands.length = 0
+  await addNative()
+  await until(()=>connected(0) && commands.includes("led auto") && field("switch-state").textContent==="On")
+  check(commands.slice(0,2).join(",")==="id,uid" && !el("detect-contact").open,"firmware type and UID without a gesture")
+  emit("STATE 0")
+  await until(()=>field("switch-state").textContent==="Off")
+  check(commands.filter(c=>c.startsWith("led ")).length===1,"MCU tracks the LED independently")
+  await until(()=>field("switch-state").textContent==="No signal")
+  emit("STATE 1")
+  await until(()=>field("switch-state").textContent==="On")
+  check(true,"missing heartbeat clears stale state and recovers")
+  field("led-follow").click()
+  await until(()=>commands.includes("led off"))
+  field("led-on").click()
+  await until(()=>commands.includes("led on"))
+  field("reconnect").click()
+  await until(()=>closed)
+  check(writes.at(-1)===false,"drop DTR to release the firmware override")
+  uid="5A1234BB"
+  field("reconnect").click()
+  await until(()=>el("notice").textContent.includes("different card"))
+  check(closed && cards().length===1,"a different UID cannot take over a saved card")
+  await addNative()
+  await until(()=>connected(1) && cards()[1].getElementById("switch-state").textContent==="On")
+  check(cards()[1].getElementById("led-follow").checked,"same type with different UID gets a fresh card")
+  cards()[1].getElementById("reconnect").click()
+  await until(()=>closed)
+  uid="5A1234AA"
+  commands.length=0
+  const connect=new Event("connect")
+  Object.defineProperty(connect,"target",{value:handle})
+  navigator.serial.dispatchEvent(connect)
+  await until(()=>connected(0) && commands.includes("led on"))
+  check(!field("led-follow").checked,"a reused port restores only the matching UID and LED preference")
+  for (const c of cards()) c.getElementById("remove").click()
+  await until(()=>closed)
+  for (const kind of ["limit","button"]) {
+    identity=kind
+    await addNative()
+    await until(()=>connected(0) && field("switch-state").textContent==="Pressed")
+    emit("STATE 0")
+    await until(()=>field("switch-state").textContent==="Released")
+    check(field("switch-led").hidden,kind+" firmware supplies normalized activity")
+    field("remove").click()
+    await until(()=>closed)
+  }
+  uid="FFFFFFFF"
+  await addNative()
+  await until(()=>el("notice").textContent.includes("Invalid switch ID"))
+  check(closed && !cards().length,"reject blank UID")
   log.textContent += "DONE"
 } catch (e) {log.textContent += "FAIL " + e.stack}
 </script>

@@ -6,7 +6,11 @@ Open [devices.tscircuit.com](https://devices.tscircuit.com) in desktop Chrome or
 
 Serial firmware identifies itself with a `DEVICE tscircuit <kind> <version>` reply to `id`. Select the same board again if the browser asks for serial access. On macOS, choose **Check a motherboard’s serial ID** for a motherboard that appears as USB Serial. The distance sensor uses WebUSB and checks its model ID. On Windows and Linux, choose **Distance sensor** directly.
 
-Button, Toggle Switch and Limit switch share the CH340C USB identifier with the motherboards. The contact boards have no firmware identity. Start with the control at rest. When prompted, flip once or briefly press and release. The dashboard suggests a Toggle Switch if the contact stays changed for 1.2 seconds. A return to the starting level suggests a Button (normally open) or Limit switch (normally closed). Holding a button or flipping twice can change the suggestion. Confirm the type or choose **Try again**. A stationary input never creates a card.
+The CH552E revisions of Button, Toggle Switch and Limit switch report their type and factory ID without a gesture. The dashboard pairs each card by type and ID, including when several identical switches move between ports. Their LEDs follow the physical control whenever powered. The Toggle Switch card can override the LED while connected and reapply the saved preference on reconnect.
+
+Flash the matching `button-1.0.0.hex`, `toggle-1.0.0.hex` or `limit-1.0.0.hex` from `firmware/releases` onto the corresponding [CH552E board](https://github.com/tscircuit/basic-usbc-devices/pull/20). See the [programming instructions and protocol](https://github.com/tscircuit/basic-usbc-devices/tree/285b412d6b9a8f79b544fac1b1014ac6fefa2d1e/firmware/contact). The earlier CH340C hardware cannot run these images.
+
+Legacy Button, Toggle Switch and Limit switch boards share the CH340C USB identifier with the motherboards. These older contact boards have no firmware identity. Start with the control at rest. When prompted, flip once or briefly press and release. The dashboard suggests a Toggle Switch if the contact stays changed for 1.2 seconds. A return to the starting level suggests a Button (normally open) or Limit switch (normally closed). Holding a button or flipping twice can change the suggestion. Confirm the type or choose **Try again**. A stationary input never creates a card.
 
 **LED Indicates On** follows the debounced Toggle Switch reading by default while connected. Disable it to choose **On** or **Off** manually. The browser remembers explicit choices per card.
 
@@ -72,7 +76,7 @@ On the original oscillator board running firmware 1.1.0, enter a frequency under
 
 The MCU times each beep. A new beep replaces the current timer. The original [binary buzzer and LED protocol](https://github.com/tscircuit/basic-usbc-devices/tree/main/firmware) is also supported.
 
-## Firmware
+## Buzzer firmware
 
 The [board design](https://tscircuit.com/seveibar/basic-usbc-devices#files) uses a CH552E at 24 MHz. The AC-coupled piezo drive is on P1.4 and the active-low status LED is on P1.5. The USB CDC source and frame decoder come from [basic-usbc-devices](https://github.com/tscircuit/basic-usbc-devices/tree/main/firmware/buzzer).
 
@@ -91,7 +95,7 @@ To flash the included image, bridge TP1 and TP2 while plugging the buzzer in, th
 
 The static Web Serial client lives in `web/`. Serve locally with `python3 -m http.server 8000 --directory web` and open http://localhost:8000. Vercel serves this directory over HTTPS. The linked GitHub repository deploys main to production and branches to previews.
 
-For a button, Toggle Switch, or limit switch, choose its name under **Add device** and select the USB device. The button and limit switch show **Pressed** or **Released** and the toggle shows **On** or **Off**. All three use the same USB identifier. After refreshing the page, use **Connect** on the corresponding saved card.
+For a button, Toggle Switch, or limit switch, choose its name under **Add device** and select the USB device. The button and limit switch show **Pressed** or **Released** and the toggle shows **On** or **Off**. On older CH340C boards all three share a USB identifier. After refreshing with one of these boards, use **Connect** on the corresponding saved card.
 
 ## Device documentation
 

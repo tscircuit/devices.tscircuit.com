@@ -15,7 +15,17 @@ A maintained two-position lever switch for controls that should stay on or off w
 
 **Modeled lever-tip height: approximately 26.5 mm above the component-side PCB surface** in the illustrated position. Allow room for the lever to sweep between both stops and for the retaining hardware.
 
-## Usage
+## CH552E revision
+
+Choose **Add device → Auto Detect** and select **tscircuit Toggle Switch**. If prompted for serial access, select the same board again. The dashboard reads the device type and individual ID without asking you to move the control.
+
+The LED lights when the lever is on. This works on USB power alone. Disable **LED Indicates On** to set the LED manually. The board returns to automatic control when the port closes. The browser can restore your choice on reconnect.
+
+Open USB CDC at 115200 baud with DTR asserted. Send newline-terminated `id` for `DEVICE tscircuit toggle 1.0.0` and `uid` for the eight-digit hexadecimal ID. The board sends `STATE 1` for active and `STATE 0` for inactive on changes and every 250 ms. See the [firmware and programming guide](https://github.com/tscircuit/basic-usbc-devices/tree/285b412d6b9a8f79b544fac1b1014ac6fefa2d1e/firmware/contact).
+
+The drawings and PDF show the earlier CH340C revision. Both revisions use the mounting dimensions below.
+
+## CH340C usage
 
 Choose **Add device → Auto Detect** and select **USB Serial**. When prompted, flip the lever once and leave it there. Confirm **Add Toggle Switch**. If the suggestion looks wrong, choose **Try again**. You can also choose **Add device → Toggle Switch** directly.
 
@@ -29,7 +39,7 @@ Flip the lever. The card displays **On** or **Off**. Leave room in the front pan
 Turn off **LED Indicates On** to restore the previous manual setting or select **On** or **Off** under **Status LED**.
 The browser saves both settings per card. After refreshing, choose **Connect** on the saved card.
 
-## Protocol
+## CH340C protocol
 
 **USB contact input.** Read the clear-to-send signal (CTS) to get the switch state.
 
