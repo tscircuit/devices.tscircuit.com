@@ -10,7 +10,21 @@
 <p id="notice" role="status"></p><p id="empty">Add a USB device to view its readings or controls.</p>
 <div id="devices"></div>
 <dialog id="picker"><form method="dialog"><h2>Add device</h2><button aria-label="Close">×</button></form>
+<button id="auto-detect">Auto Detect</button>
+<p class="hint">Choose your tscircuit board in the browser. Switches may appear as USB Serial.</p>
 <div id="choices"></div><p><a href="/docs/speaker/#playback-test">Test a USB audio speaker</a></p></dialog>
+<dialog id="detect-contact" aria-labelledby="detect-title">
+<form method="dialog"><h2 id="detect-title">Identify USB Serial</h2><button aria-label="Cancel">×</button></form>
+<p id="detect-prompt" role="status"></p>
+<p id="detect-result" class="hint"></p>
+<div class="detect-actions"><button id="detect-confirm" hidden></button><button id="detect-retry" hidden>Try again</button></div>
+<button id="detect-serial" hidden>Check a motherboard’s serial ID</button>
+</dialog>
+<dialog id="serial-permission" aria-labelledby="serial-title">
+<form method="dialog"><h2 id="serial-title">Connect serial port</h2><button aria-label="Cancel">×</button></form>
+<p>Select the same board in the serial picker so the dashboard can read its device ID.</p>
+<button id="serial-continue">Choose serial port</button>
+</dialog>
 <template id="card"><link rel="stylesheet" href="/style.css"><article>
 <div class="heading"><div><h2 id="name"></h2><p id="state" role="status">Disconnected</p></div>
 <div><button id="reconnect">Connect</button> <button id="remove">Remove</button></div></div>
@@ -22,7 +36,7 @@
 <button id="led-on" aria-pressed="false">On</button>
 <button id="led-off" aria-pressed="false">Off</button>
 </div></div>
-<label class="remember"><input id="led-follow" type="checkbox" role="switch">LED indicates on</label>
+<label class="remember"><input id="led-follow" type="checkbox" role="switch">LED Indicates On</label>
 <small>While connected, the LED lights up when the switch is On.</small>
 <p id="led-error" role="status"></p>
 </section></div>

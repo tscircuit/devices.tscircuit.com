@@ -12,7 +12,7 @@ function check(ok, message) {
 }
 const delay = ms => new Promise(resolve => setTimeout(resolve,ms))
 async function until(test) {
-  const deadline = performance.now()+2000
+  const deadline = performance.now()+5000
   while (!test()) {
     if (performance.now()>deadline) throw Error("Timeout: " + test)
     await delay(10)
@@ -22,11 +22,22 @@ try {
   if (!["localhost","127.0.0.1"].includes(location.hostname) || Object.keys(localStorage).some(k=>k.startsWith("tscircuit.device."))) throw Error("Use a fresh localhost port")
   const usb = !location.search.includes("serial")
   const writes = []
-  let state = false, fail = false
+  let state = false, fail = false, identity, closed = true
   const handle = {
     vendorId:0x1a86, productId:0x7523,
     getInfo:()=>({usbVendorId:0x1a86, usbProductId:0x7523}),
-    async open(){}, async close(){},
+    async open({baudRate}={}) {
+      closed = false
+      if (baudRate!==115200) return
+      let stream
+      handle.readable = new ReadableStream({start(c){stream=c}})
+      handle.writable = new WritableStream({write(bytes){
+        if (new TextDecoder().decode(bytes)==="id\n" && identity) {
+          stream.enqueue(new TextEncoder().encode("DEVICE tscircuit "+identity+" 1.0.0\n"))
+        }
+      }})
+    },
+    async close(){closed=true},
     async getSignals(){return {clearToSend:state}},
     async setSignals({dataTerminalReady}) {
       if (fail) throw Error("Write failed")
@@ -59,7 +70,8 @@ try {
   check([...document.querySelectorAll("#choices button")].some(b=>b.textContent==="Toggle Switch"),"picker name")
   field("reconnect").click()
   await until(()=>field("switch-state").textContent==="Off")
-  check(writes.at(-1)===false,"initial off")
+  check(writes.at(-1)===false && field("led-follow").checked,"default follows Off on existing card")
+  field("led-follow").click()
   field("led-on").click()
   await until(()=>writes.at(-1)===true)
   field("led-follow").click()
@@ -92,12 +104,75 @@ try {
   check(writes.at(-1)===false,"disconnect turns LED off")
   field("reconnect").click()
   await until(()=>writes.at(-1)===true)
+  check(!field("led-follow").checked,"manual override survives reconnect")
   field("remove").click()
-  await until(()=>writes.at(-1)===false)
+  await until(()=>writes.at(-1)===false && closed)
   document.getElementById("add").click()
   ;[...document.querySelectorAll("#choices button")].find(b=>b.textContent==="Button").click()
   await until(()=>document.querySelector(".device-card") && field("switch-state").textContent==="Pressed")
   check(field("switch-led").hidden,"no LED controls on button")
+  field("remove").click()
+  await until(()=>closed)
+  const el=id=>document.getElementById(id)
+  function auto() {
+    el("add").click()
+    el("auto-detect").click()
+  }
+  const ready=()=>el("detect-contact").open && el("detect-prompt").textContent.startsWith("Flip")
+  const suggested=label=>!el("detect-confirm").hidden && el("detect-confirm").textContent==="Add "+label
+  state=false
+  auto()
+  await until(ready)
+  el("detect-contact").close()
+  await until(()=>closed)
+  check(!document.querySelector(".device-card"),"cancel releases device without saving a card")
+  auto()
+  await until(ready)
+  await delay(70)
+  check(el("detect-confirm").hidden,"stationary device has no inferred identity")
+  state=true
+  await delay(100)
+  state=false
+  await until(()=>suggested("Button"))
+  el("detect-retry").click()
+  state=true
+  await until(ready)
+  state=false
+  await delay(100)
+  state=true
+  await until(()=>suggested("Limit switch"))
+  check(!document.querySelector(".device-card"),"momentary contacts distinguished without pairing")
+  state=false
+  el("detect-retry").click()
+  await until(ready)
+  state=true
+  await until(()=>suggested("Toggle Switch"))
+  el("detect-confirm").click()
+  await until(()=>document.querySelector(".device-card") && field("switch-state").textContent==="On" && writes.at(-1)===true)
+  check(field("led-follow").checked && field("name").textContent==="Toggle Switch","auto-detected toggle follows On")
+  field("remove").click()
+  await until(()=>closed)
+  identity="motherboard"
+  auto()
+  if (usb) {
+    await until(ready)
+    el("detect-serial").click()
+  }
+  await until(()=>document.querySelector(".device-card") && field("name").textContent==="RP2350 USB Motherboard")
+  check(field("toggle").hidden,"motherboard uses serial identity")
+  field("remove").click()
+  await until(()=>closed)
+  identity="encoder"
+  handle.vendorId=0x1209
+  handle.productId=0xc550
+  handle.getInfo=()=>({usbVendorId:0x1209,usbProductId:0xc550})
+  auto()
+  if (usb) {
+    await until(()=>el("serial-permission").open)
+    el("serial-continue").click()
+  }
+  await until(()=>document.querySelector(".device-card") && !field("encoder").hidden)
+  check(field("name").textContent==="Rotary encoder","serial ID selects device type")
   field("remove").click()
   log.textContent += "DONE"
 } catch (e) {log.textContent += "FAIL " + e.stack}

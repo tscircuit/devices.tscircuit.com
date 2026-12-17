@@ -1,8 +1,16 @@
 # tscircuit USB devices
 
-Open [devices.tscircuit.com](https://devices.tscircuit.com) in desktop Chrome or Edge. Choose **Add device**, pick the device type, then select the board in the browser picker. Each board has an independent card. Cards stay in this browser until removed, including when their boards are unplugged. Previously authorized, available devices reconnect on page load where the browser permits it. Use **Connect** on a saved card to choose its board again. Multiple saved boards of the same type may require manual selection after reload because the browser can omit unique serial numbers.
+Open [devices.tscircuit.com](https://devices.tscircuit.com) in desktop Chrome or Edge. Choose **Add device → Auto Detect** and select the board. You can also pick a device type manually. Each board has an independent card. Cards stay in this browser until removed, including when their boards are unplugged. Previously authorized, available devices reconnect on page load where the browser permits it. Use **Connect** on a saved card to choose its board again. Multiple saved boards of the same type may require manual selection after reload because the browser can omit unique serial numbers.
 
-On the **Toggle Switch** card, choose **On** or **Off** under **Status LED**. Enable **LED indicates on** to follow the debounced switch reading while the dashboard is connected. Disabling it restores the previous manual setting. The browser remembers both settings per card.
+## Auto Detect
+
+Serial firmware identifies itself with a `DEVICE tscircuit <kind> <version>` reply to `id`. Select the same board again if the browser asks for serial access. On macOS, choose **Check a motherboard’s serial ID** for a motherboard that appears as USB Serial. The distance sensor uses WebUSB and checks its model ID. On Windows and Linux, choose **Distance sensor** directly.
+
+Button, Toggle Switch and Limit switch share the CH340C USB identifier with the motherboards. The contact boards have no firmware identity. Start with the control at rest. When prompted, flip once or briefly press and release. The dashboard suggests a Toggle Switch if the contact stays changed for 1.2 seconds. A return to the starting level suggests a Button (normally open) or Limit switch (normally closed). Holding a button or flipping twice can change the suggestion. Confirm the type or choose **Try again**. A stationary input never creates a card.
+
+**LED Indicates On** follows the debounced Toggle Switch reading by default while connected. Disable it to choose **On** or **Off** manually. The browser remembers explicit choices per card.
+
+Serve the repository root on a fresh localhost port and visit `/tests/toggle-switch.html` and `/tests/toggle-switch.html?serial` to run simulated detection and LED checks.
 
 ## Rotary encoder
 
