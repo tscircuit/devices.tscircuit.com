@@ -21,7 +21,7 @@ export async function identifySerial(port) {
           const match = pattern.exec(line)
           if (match) resolve(match)
         }
-        timer = setTimeout(() => reject(Error("No device identity received.")), 2500)
+        timer = setTimeout(() => reject(new DOMException("No device identity received.", "TimeoutError")), 2500)
       })
       const [match] = await Promise.all([reply, session.write(command)])
       return match

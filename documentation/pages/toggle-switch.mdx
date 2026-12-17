@@ -17,13 +17,16 @@ A maintained two-position lever switch for controls that should stay on or off w
 
 ## Usage
 
-Choose **Add device → Toggle Switch** and flip the lever. The card displays **On** or **Off**. Leave room in the front panel for the lever to reach both stops.
+Choose **Add device → Auto Detect** and select **USB Serial**. When prompted, flip the lever once and leave it there. Confirm **Add Toggle Switch**. If the suggestion looks wrong, choose **Try again**. You can also choose **Add device → Toggle Switch** directly.
+
+The CH340C reports the same USB ID as the button and limit switch. It has no firmware to identify the mechanism, so the dashboard uses the change in the contact signal to suggest a type.
+
+Flip the lever. The card displays **On** or **Off**. Leave room in the front panel for the lever to reach both stops.
 
 ### Status LED
 
-Select **On** or **Off** under **Status LED** to set the board LED independently of the lever.
-Enable **LED indicates on** to light the LED only when the switch reads **On**.
-Keep the dashboard open and connected for this mode. Turn it off to return to the previous manual setting.
+**LED Indicates On** is enabled by default. While the dashboard is open and connected, the LED lights when the switch reads **On**.
+Turn off **LED Indicates On** to restore the previous manual setting or select **On** or **Off** under **Status LED**.
 The browser saves both settings per card. After refreshing, choose **Connect** on the saved card.
 
 ## Protocol

@@ -1,3 +1,4 @@
+import {detectContact} from "./auto-detect.js"
 import {isContactSwitch, openSwitch, startSwitch} from "./contact-switch.js"
 import {DistanceSensor} from "./distance/sensor.js"
 import {displayMemory} from "./display/memory.js"
@@ -24,6 +25,9 @@ const usbIds = {
 function usesUsb(kind) {
   return kind === "distance" || (isContactSwitch(kind) && /Mac/i.test(navigator.platform))
 }
+const autoPorts = [serialIds.toggle, serialIds.ch552, serialIds.resetter]
+const autoUsb = [usbIds.distance, ...autoPorts.map(({usbVendorId,usbProductId}) =>
+  ({vendorId:usbVendorId, productId:usbProductId}))]
 const cards = new Map()
 const claimed = new Set()
 const closing = new WeakMap()
@@ -78,13 +82,21 @@ async function disconnect(card, error) {
   }
 }
 
-async function openDevice(handle, usb, requested) {
+async function openDevice(handle, usb, requested, detect) {
   if (!usb) {
     const info = handle.getInfo()
-    if (isContactSwitch(requested) && info.usbVendorId === serialIds.toggle.usbVendorId && info.usbProductId === serialIds.toggle.usbProductId) return openSwitch(handle, requested, false)
-    return Object.assign(await identifySerial(handle), {handle})
+    const shared = info.usbVendorId === serialIds.toggle.usbVendorId && info.usbProductId === serialIds.toggle.usbProductId
+    if (isContactSwitch(requested) && shared) return openSwitch(handle, requested, false)
+    try {
+      return Object.assign(await identifySerial(handle), {handle})
+    } catch (err) {
+      // A shared USB ID also covers motherboards. Only a missing serial
+      // identity warrants testing CTS, never a permission or I/O failure.
+      if (!detect || !shared || err.name !== "TimeoutError") throw err
+      return openSwitch(handle, undefined, false, detect)
+    }
   }
-  if (handle.vendorId === usbIds.toggle.vendorId && handle.productId === usbIds.toggle.productId) return openSwitch(handle, requested, true)
+  if (handle.vendorId === usbIds.toggle.vendorId && handle.productId === usbIds.toggle.productId) return openSwitch(handle, requested, true, detect)
   await handle.open()
   try {
     await handle.selectConfiguration(1)
@@ -103,7 +115,7 @@ async function openDevice(handle, usb, requested) {
   }
 }
 
-async function attach(handle, usb, {requested, target, restoring = false} = {}) {
+async function attach(handle, usb, {requested, target, detect, restoring = false} = {}) {
   // Chrome may reuse the serial handle before its previous reader has shut down.
   if (closing.has(handle)) await closing.get(handle)
   if (claimed.has(handle)) {
@@ -113,7 +125,7 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
   claimed.add(handle)
   let session, attached = false
   try {
-    session = await openDevice(handle, usb, requested)
+    session = await openDevice(handle, usb, requested, detect)
     const kind = session.kind
     if (!Object.hasOwn(names, kind)) throw Error("Unrecognized device identity.")
     if (requested && requested !== kind) throw Error("Selected " + names[kind] + ". Choose " + names[requested] + " instead.")
@@ -184,6 +196,64 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
     }
   }
 }
+
+function reportError(err) {
+  if (!["NotFoundError","AbortError"].includes(err.name)) el("notice").textContent = err.message
+}
+
+async function detectSerial(port, detect) {
+  el("notice").textContent = "Checking the device ID…"
+  try {
+    await attach(port, false, {detect})
+  } finally {
+    if (el("notice").textContent === "Checking the device ID…") el("notice").textContent = ""
+  }
+}
+
+async function autoDetect() {
+  picker.close()
+  el("notice").textContent = ""
+  try {
+    // macOS needs WebUSB to read CTS reliably. Other platforms can query
+    // the serial identity and sample CTS through one Web Serial grant.
+    if (!usesUsb("toggle") && navigator.serial) {
+      const port = await navigator.serial.requestPort({filters:autoPorts})
+      return await detectSerial(port, read => detectContact(read, names))
+    }
+    if (!navigator.usb) throw Error("Use desktop Chrome or Edge to connect a USB device.")
+    const device = await navigator.usb.requestDevice({filters:autoUsb})
+    const portId = autoPorts.find(id => id.usbVendorId === device.vendorId && id.usbProductId === device.productId)
+    if (device.vendorId === usbIds.distance.vendorId && device.productId === usbIds.distance.productId)
+      return await attach(device, true)
+    if (!portId) throw Error("Unsupported USB device.")
+    const request = () => navigator.serial.requestPort({filters:[portId]}).catch(reportError)
+    if (portId === serialIds.toggle) {
+      // Request permission in the click handler, then wait for the USB
+      // handle to close before opening the selected serial port.
+      let pending
+      const check = navigator.serial && (() => { pending = request() })
+      try {
+        await attach(device, true, {detect:read => detectContact(read, names, check)})
+      } catch (err) {
+        if (!pending || err.name !== "AbortError") throw err
+        const port = await pending
+        if (port) await detectSerial(port)
+      }
+      return
+    }
+    if (!navigator.serial) throw Error("Use desktop Chrome or Edge to read the serial ID.")
+    // WebUSB access does not give permission to open a CDC serial port.
+    const dialog = el("serial-permission")
+    el("serial-continue").onclick = async () => {
+      dialog.close()
+      const port = await request()
+      if (port) await detectSerial(port).catch(reportError)
+    }
+    dialog.showModal()
+  } catch (err) { reportError(err) }
+}
+
+el("auto-detect").onclick = autoDetect
 
 async function choose(kind, target) {
   picker.close()

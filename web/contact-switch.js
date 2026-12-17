@@ -26,14 +26,15 @@ async function setUsbLed(handle, on) {
   if (result.status !== "ok") throw Error("LED control failed")
 }
 
-export async function openSwitch(handle, kind, usb) {
-  if (!isContactSwitch(kind)) throw Error("Choose the connected switch type.")
+export async function openSwitch(handle, kind, usb, detect) {
+  if (!detect && !isContactSwitch(kind)) throw Error("Choose the connected switch type.")
   const readSwitch = usb ? () => readUsbSwitch(handle) : async () => (await handle.getSignals()).clearToSend
   if (usb) await handle.open()
   else await handle.open({baudRate:9600, flowControl:"none"})
   try {
     if (!usb) await handle.setSignals({dataTerminalReady:false})
-    await readSwitch()
+    if (detect) kind = await detect(readSwitch)
+    else await readSwitch()
   } catch (err) {
     await handle.close().catch(() => {})
     throw err
@@ -58,7 +59,7 @@ function ledControls(root, session, settings, save) {
   const error = root.getElementById("led-error")
   panel.hidden = false
   error.textContent = ""
-  follow.checked = !!settings.ledFollow
+  follow.checked = settings.ledFollow ?? true
   let attempted
   function update() {
     on.disabled = off.disabled = follow.checked
