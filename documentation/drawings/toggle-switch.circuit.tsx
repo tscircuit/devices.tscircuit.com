@@ -1,7 +1,7 @@
 import { MountingSheet } from "./MountingSheet"
 
 export const mount = {
-  "title": "Toggle switch",
+  "title": "Toggle Switch",
   "heightNote": "Lever tip in modeled position: approx. 26.5 mm above PCB top",
   usbPorts: [
     { ref: "J1", x: 0, y: -14.59, edge: "bottom" },

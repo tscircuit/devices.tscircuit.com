@@ -59,3 +59,9 @@ dialog form { margin-top: 0; justify-content: space-between; align-items: center
 .remember { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-weight: 550 }
 .remember input { width: 16px; height: 16px; margin: 0; accent-color: #235cc0 }
 #storage-note { display: block; color: #4a596d; margin-left: 23px }
+
+#switch-led { margin-bottom: 0 }
+#switch-led button[aria-pressed="true"] { background: #235cc0; color: white; border-color: #235cc0 }
+#switch-led small { display: block; margin-left: 23px; color: #4a596d }
+#led-error { color: #92400e }
+#led-error:empty { display: none }

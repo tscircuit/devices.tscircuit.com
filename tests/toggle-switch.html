@@ -1,0 +1,104 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Toggle Switch tests</title>
+<pre id="results"></pre>
+<script type="module">
+// Serve the repo on a fresh localhost port and visit /tests/toggle-switch.html.
+// Run again with ?serial to exercise Web Serial instead of WebUSB.
+const log = document.getElementById("results")
+function check(ok, message) {
+  if (!ok) throw Error(message)
+  log.textContent += "PASS " + message + "\n"
+}
+const delay = ms => new Promise(resolve => setTimeout(resolve,ms))
+async function until(test) {
+  const deadline = performance.now()+2000
+  while (!test()) {
+    if (performance.now()>deadline) throw Error("Timeout: " + test)
+    await delay(10)
+  }
+}
+try {
+  if (!["localhost","127.0.0.1"].includes(location.hostname) || Object.keys(localStorage).some(k=>k.startsWith("tscircuit.device."))) throw Error("Use a fresh localhost port")
+  const usb = !location.search.includes("serial")
+  const writes = []
+  let state = false, fail = false
+  const handle = {
+    vendorId:0x1a86, productId:0x7523,
+    getInfo:()=>({usbVendorId:0x1a86, usbProductId:0x7523}),
+    async open(){}, async close(){},
+    async getSignals(){return {clearToSend:state}},
+    async setSignals({dataTerminalReady}) {
+      if (fail) throw Error("Write failed")
+      writes.push(dataTerminalReady)
+    },
+    async controlTransferIn() {
+      return {status:"ok",data:new DataView(Uint8Array.of(state ? 0xfe : 0xff,0xee).buffer)}
+    },
+    async controlTransferOut({requestType,recipient,request,value,index}) {
+      if (requestType!=="vendor" || recipient!=="device" || request!==0xa4 || index!==0 || ![0xffdf,0xffff].includes(value)) throw Error("Invalid control request")
+      if (fail) return {status:"stall"}
+      writes.push(value===0xffdf)
+      return {status:"ok"}
+    }
+  }
+  const api = Object.assign(new EventTarget(),{
+    async getDevices(){return []}, async getPorts(){return []},
+    async requestDevice(){return handle}, async requestPort(){return handle}
+  })
+  Object.defineProperty(navigator,"platform",{value:usb?"MacIntel":"Win32"})
+  for (const kind of ["serial","usb"]) Object.defineProperty(navigator,kind,{value:api})
+  const page=new DOMParser().parseFromString(await (await fetch("../web/index.html")).text(),"text/html")
+  page.getElementById("card").content.querySelector("link").href="../web/style.css"
+  document.body.append(page.querySelector("main"),page.querySelector("template"))
+  const key="tscircuit.device.test"
+  localStorage.setItem(key,JSON.stringify({id:"test",kind:"toggle",name:"Toggle switch 2"}))
+  await import("../web/app.js")
+  const field = id => document.querySelector(".device-card").shadowRoot.getElementById(id)
+  check(field("name").textContent==="Toggle Switch 2","legacy numbered card")
+  check([...document.querySelectorAll("#choices button")].some(b=>b.textContent==="Toggle Switch"),"picker name")
+  field("reconnect").click()
+  await until(()=>field("switch-state").textContent==="Off")
+  check(writes.at(-1)===false,"initial off")
+  field("led-on").click()
+  await until(()=>writes.at(-1)===true)
+  field("led-follow").click()
+  await until(()=>writes.at(-1)===false)
+  check(field("led-on").disabled && field("led-off").disabled,"manual controls disabled while following")
+  state=true
+  await until(()=>writes.at(-1)===true)
+  check(field("switch-state").textContent==="On","LED and reading turn on together")
+  const count=writes.length
+  await delay(80)
+  check(writes.length===count,"no writes while stable")
+  state=false
+  await until(()=>writes.at(-1)===false)
+  check(JSON.parse(localStorage.getItem(key)).ledFollow,"follow preference saved")
+  field("led-follow").click()
+  await until(()=>writes.at(-1)===true)
+  check(!field("led-off").disabled,"restores manual On")
+  fail=true
+  field("led-off").click()
+  await until(()=>field("led-error").textContent)
+  state=true
+  await until(()=>field("switch-state").textContent==="On")
+  fail=false
+  field("led-off").click()
+  await until(()=>writes.at(-1)===false && !field("led-error").textContent)
+  field("led-on").click()
+  await until(()=>writes.at(-1)===true)
+  field("reconnect").click()
+  await until(()=>field("state").textContent==="Disconnected")
+  check(writes.at(-1)===false,"disconnect turns LED off")
+  field("reconnect").click()
+  await until(()=>writes.at(-1)===true)
+  field("remove").click()
+  await until(()=>writes.at(-1)===false)
+  document.getElementById("add").click()
+  ;[...document.querySelectorAll("#choices button")].find(b=>b.textContent==="Button").click()
+  await until(()=>document.querySelector(".device-card") && field("switch-state").textContent==="Pressed")
+  check(field("switch-led").hidden,"no LED controls on button")
+  field("remove").click()
+  log.textContent += "DONE"
+} catch (e) {log.textContent += "FAIL " + e.stack}
+</script>

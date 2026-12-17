@@ -8,7 +8,7 @@ const names = {
   "esp32-motherboard": "ESP32-S3 Wi-Fi USB Motherboard",
   motherboard: "RP2350 USB Motherboard",
   encoder: "Rotary encoder", potentiometer: "Potentiometer", distance: "Distance sensor", display: "Flex display",
-  button: "Button", toggle: "Toggle switch", limit: "Limit switch", buzzer: "Buzzer", resetter: "USB resetter"
+  button: "Button", toggle: "Toggle Switch", limit: "Limit switch", buzzer: "Buzzer", resetter: "USB resetter"
 }
 const serialIds = {
   "esp32-motherboard": {usbVendorId: 0x1a86, usbProductId: 0x7523},
@@ -33,6 +33,7 @@ const el = id => document.getElementById(id)
 const picker = el("picker")
 
 function cardFor(saved) {
+  if (saved.kind === "toggle") saved.name = saved.name.replace(/^Toggle switch(?=$| \d+$)/, names.toggle)
   const host = document.createElement("div")
   host.className = "device-card"
   const root = host.attachShadow({mode:"open"})
@@ -169,7 +170,12 @@ async function attach(handle, usb, {requested, target, restoring = false} = {}) 
     r.getElementById("reconnect").textContent = "Disconnect"
     r.getElementById("reconnect").disabled = false
     r.getElementById("live").hidden = false
-    card.cleanup = kind === "distance" ? startRanging(r,session,failed) : isContactSwitch(kind) ? startSwitch(r,session,failed) : startSerial(r,session,failed,card.frames)
+    if (isContactSwitch(kind)) {
+      const save = () => localStorage.setItem(prefix + card.saved.id, JSON.stringify(card.saved))
+      card.cleanup = startSwitch(r, session, failed, card.saved, save)
+    } else {
+      card.cleanup = kind === "distance" ? startRanging(r,session,failed) : startSerial(r,session,failed,card.frames)
+    }
     attached = true
   } finally {
     if (!attached) {
