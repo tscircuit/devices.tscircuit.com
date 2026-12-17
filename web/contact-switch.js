@@ -51,7 +51,7 @@ export async function openSwitch(handle, kind, usb, detect) {
   return session
 }
 
-function ledControls(root, session, settings, save) {
+function ledControls(root, session, settings, save, onChange) {
   const panel = root.getElementById("switch-led")
   const on = root.getElementById("led-on")
   const off = root.getElementById("led-off")
@@ -72,13 +72,14 @@ function ledControls(root, session, settings, save) {
     settings.ledFollow = follow.checked
     update()
     save()
+    onChange?.()
   }
   on.onclick = () => change(true)
   off.onclick = () => change(false)
   follow.onchange = () => change(!!settings.ledManual)
   update()
   return async state => {
-    const desired = follow.checked ? state : !!settings.ledManual
+    const desired = follow.checked ? (session.contactUid ? "auto" : state) : !!settings.ledManual
     if (desired === undefined || desired === attempted) return
     attempted = desired
     try {
@@ -91,12 +92,63 @@ function ledControls(root, session, settings, save) {
   }
 }
 
+// CH552E reports logical activity, including NC polarity and debounce.
+// Leave follow mode on the MCU even while this page is connected.
+function startNative(root, session, failed, settings, save) {
+  const output = root.getElementById("switch-state")
+  let pending, timer, heartbeat
+  function finish(err) {
+    clearTimeout(timer)
+    if (pending) err ? pending.reject(err) : pending.resolve()
+    pending = null
+  }
+  function expectState() {
+    clearTimeout(heartbeat)
+    heartbeat = setTimeout(() => { output.textContent = "No signal" }, 2500)
+  }
+  expectState()
+  session.onLine = line => {
+    if (line === "STATE 0" || line === "STATE 1") {
+      expectState()
+      const active = line === "STATE 1"
+      output.textContent = session.kind === "toggle" ? (active ? "On" : "Off") : (active ? "Pressed" : "Released")
+    } else if (pending && line === "OK led=" + pending.mode) finish()
+    else if (line.startsWith("ERR ")) finish(Error(line))
+  }
+  session.setLed = value => new Promise((resolve, reject) => {
+    const mode = value === "auto" ? value : value ? "on" : "off"
+    pending = {mode, resolve, reject}
+    timer = setTimeout(() => finish(Error("LED command timed out")), 1500)
+    session.write("led " + mode).catch(finish)
+  })
+  root.getElementById("led-hint").textContent = "The board follows the lever even without a computer. Manual control lasts until disconnect."
+  let stopped = false
+  session.write("status").catch(failed)
+  if (session.kind === "toggle") {
+    // Serialize writes so each acknowledgement belongs to one setting.
+    let queue = Promise.resolve()
+    const send = ledControls(root, session, settings, save, update)
+    function update() {
+      queue = queue.then(() => { if (!stopped) return send() })
+    }
+    update()
+  }
+  return () => {
+    stopped = true
+    clearTimeout(heartbeat)
+    session.onLine = () => {}
+    finish(Error("Disconnected"))
+    root.getElementById("toggle").hidden = true
+  }
+}
+
 export function startSwitch(root, session, failed, settings, save) {
   const panel = root.getElementById("toggle")
   const output = root.getElementById("switch-state")
   root.getElementById("serial").hidden = true
   panel.hidden = false
   output.textContent = "Reading…"
+  if (session.contactUid) return startNative(root, session, failed, settings, save)
   const syncLed = session.setLed && ledControls(root, session, settings, save)
   session.loop = (async () => {
     let candidate, since, stable

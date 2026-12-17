@@ -11,7 +11,7 @@
 <div id="devices"></div>
 <dialog id="picker"><form method="dialog"><h2>Add device</h2><button aria-label="Close">×</button></form>
 <button id="auto-detect">Auto Detect</button>
-<p class="hint">Choose your tscircuit board in the browser. Switches may appear as USB Serial.</p>
+<p class="hint">Choose your tscircuit board in the browser. Older switches appear as USB Serial.</p>
 <div id="choices"></div><p><a href="/docs/speaker/#playback-test">Test a USB audio speaker</a></p></dialog>
 <dialog id="detect-contact" aria-labelledby="detect-title">
 <form method="dialog"><h2 id="detect-title">Identify USB Serial</h2><button aria-label="Cancel">×</button></form>
@@ -37,7 +37,7 @@
 <button id="led-off" aria-pressed="false">Off</button>
 </div></div>
 <label class="remember"><input id="led-follow" type="checkbox" role="switch">LED Indicates On</label>
-<small>While connected, the LED lights up when the switch is On.</small>
+<small id="led-hint">While connected, the LED lights up when the switch is On.</small>
 <p id="led-error" role="status"></p>
 </section></div>
 <div id="encoder" hidden><div class="reading"><output id="detents">—</output> <small>detents</small></div><p id="push"></p></div>
