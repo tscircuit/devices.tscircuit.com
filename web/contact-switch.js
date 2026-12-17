@@ -17,6 +17,15 @@ async function readUsbSwitch(handle) {
   return (result.data.getUint8(0) & 1) === 0
 }
 
+// The LED sinks current through DTR# (pin 13). CH340 modem control
+// uses inverted bits, with DTR on bit 5 and RTS left deasserted.
+async function setUsbLed(handle, on) {
+  const result = await handle.controlTransferOut({
+    requestType:"vendor", recipient:"device", request:0xa4, value:on ? 0xffdf : 0xffff, index:0
+  })
+  if (result.status !== "ok") throw Error("LED control failed")
+}
+
 export async function openSwitch(handle, kind, usb) {
   if (!isContactSwitch(kind)) throw Error("Choose the connected switch type.")
   const readSwitch = usb ? () => readUsbSwitch(handle) : async () => (await handle.getSignals()).clearToSend
@@ -32,30 +41,79 @@ export async function openSwitch(handle, kind, usb) {
   const session = {handle, readSwitch, kind, async close() {
     session.stopped = true
     await session.loop
+    if (session.ledOn) await session.setLed(false).catch(() => {})
     await handle.close().catch(() => {})
   }}
+  if (kind === "toggle") {
+    session.setLed = usb ? on => setUsbLed(handle, on) : on => handle.setSignals({dataTerminalReady:on})
+  }
   return session
 }
 
-export function startSwitch(root, session, failed) {
+function ledControls(root, session, settings, save) {
+  const panel = root.getElementById("switch-led")
+  const on = root.getElementById("led-on")
+  const off = root.getElementById("led-off")
+  const follow = root.getElementById("led-follow")
+  const error = root.getElementById("led-error")
+  panel.hidden = false
+  error.textContent = ""
+  follow.checked = !!settings.ledFollow
+  let attempted
+  function update() {
+    on.disabled = off.disabled = follow.checked
+    on.setAttribute("aria-pressed", String(!follow.checked && !!settings.ledManual))
+    off.setAttribute("aria-pressed", String(!follow.checked && !settings.ledManual))
+    attempted = undefined
+  }
+  function change(manual) {
+    settings.ledManual = manual
+    settings.ledFollow = follow.checked
+    update()
+    save()
+  }
+  on.onclick = () => change(true)
+  off.onclick = () => change(false)
+  follow.onchange = () => change(!!settings.ledManual)
+  update()
+  return async state => {
+    const desired = follow.checked ? state : !!settings.ledManual
+    if (desired === undefined || desired === attempted) return
+    attempted = desired
+    try {
+      await session.setLed(desired)
+      session.ledOn = desired
+      error.textContent = ""
+    } catch {
+      error.textContent = "Couldn’t set the LED. Try again or reconnect the switch."
+    }
+  }
+}
+
+export function startSwitch(root, session, failed, settings, save) {
   const panel = root.getElementById("toggle")
   const output = root.getElementById("switch-state")
   root.getElementById("serial").hidden = true
   panel.hidden = false
   output.textContent = "Reading…"
+  const syncLed = session.setLed && ledControls(root, session, settings, save)
   session.loop = (async () => {
-    let candidate, since
+    let candidate, since, stable
     while (!session.stopped) {
       const clearToSend = await session.readSwitch()
+      if (session.stopped) break
       if (typeof clearToSend !== "boolean") throw Error("Switch signal unavailable")
       const now = performance.now()
       if (clearToSend !== candidate) {
         candidate = clearToSend
         since = now
       } else if (now - since >= 20) {
+        stable = candidate
         const label = switchLabels[session.kind][Number(candidate)]
         if (output.textContent !== label) output.textContent = label
       }
+      // Serialize LED writes with polling, even if controls change mid-transfer.
+      if (syncLed) await syncLed(stable)
       await new Promise(resolve => setTimeout(resolve, 10))
     }
   })().catch(err => { if (!session.stopped) queueMicrotask(() => failed(err)) })

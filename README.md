@@ -2,6 +2,8 @@
 
 Open [devices.tscircuit.com](https://devices.tscircuit.com) in desktop Chrome or Edge. Choose **Add device**, pick the device type, then select the board in the browser picker. Each board has an independent card. Cards stay in this browser until removed, including when their boards are unplugged. Previously authorized, available devices reconnect on page load where the browser permits it. Use **Connect** on a saved card to choose its board again. Multiple saved boards of the same type may require manual selection after reload because the browser can omit unique serial numbers.
 
+On the **Toggle Switch** card, choose **On** or **Off** under **Status LED**. Enable **LED indicates on** to follow the debounced switch reading while the dashboard is connected. Disabling it restores the previous manual setting. The browser remembers both settings per card.
+
 ## Rotary encoder
 
 Choose **Add device → Rotary encoder**. The EC11E dial reports signed detents relative to power-up and the debounced push-button state. Its CH552E samples quadrature A/B on P1.4/P1.6 and the button on P1.7 at 4 kHz. It supports `id`, `help`, `status`, and `led on|off`. The decoder and dial JSON report format are adapted from [basic-usbc-devices](https://github.com/tscircuit/basic-usbc-devices/tree/main/firmware/dial).
@@ -81,7 +83,7 @@ To flash the included image, bridge TP1 and TP2 while plugging the buzzer in, th
 
 The static Web Serial client lives in `web/`. Serve locally with `python3 -m http.server 8000 --directory web` and open http://localhost:8000. Vercel serves this directory over HTTPS. The linked GitHub repository deploys main to production and branches to previews.
 
-For a button, toggle switch, or limit switch, choose its name under **Add device** and select the USB device. The button and limit switch show **Pressed** or **Released** and the toggle shows **On** or **Off**. All three use the same USB identifier. After refreshing the page, use **Connect** on the corresponding saved card.
+For a button, Toggle Switch, or limit switch, choose its name under **Add device** and select the USB device. The button and limit switch show **Pressed** or **Released** and the toggle shows **On** or **Off**. All three use the same USB identifier. After refreshing the page, use **Connect** on the corresponding saved card.
 
 ## Device documentation
 

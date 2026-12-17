@@ -1,6 +1,6 @@
 ---
-title: Toggle switch
-description: "Toggle switch mounting hole locations, usage and protocol."
+title: Toggle Switch
+description: "Toggle Switch mounting hole locations, usage and protocol."
 ---
 
 import CadDownloads from "@site/src/components/CadDownloads"
@@ -17,7 +17,14 @@ A maintained two-position lever switch for controls that should stay on or off w
 
 ## Usage
 
-Choose **Add device → Toggle switch** and flip the lever. The card displays **On** or **Off**. Leave room in the front panel for the lever to reach both stops.
+Choose **Add device → Toggle Switch** and flip the lever. The card displays **On** or **Off**. Leave room in the front panel for the lever to reach both stops.
+
+### Status LED
+
+Select **On** or **Off** under **Status LED** to set the board LED independently of the lever.
+Enable **LED indicates on** to light the LED only when the switch reads **On**.
+Keep the dashboard open and connected for this mode. Turn it off to return to the previous manual setting.
+The browser saves both settings per card. After refreshing, choose **Connect** on the saved card.
 
 ## Protocol
 
@@ -26,7 +33,8 @@ Choose **Add device → Toggle switch** and flip the lever. The card displays **
 | Operation | Request or signal | Result |
 | --- | --- | --- |
 | Open with Web Serial | `port.open({baudRate: 9600, flowControl: "none"})` | Opens the port for polling. |
-| Set DTR low | `port.setSignals({dataTerminalReady: false})` | Configures the serial control line. |
+| Set LED with Web Serial | `port.setSignals({dataTerminalReady: true})` | Assert DTR to turn the LED on. Use `false` for off. |
+| Set LED with WebUSB | Vendor OUT request to the device: `0xa4`, index `0`, no data. | Value `0xffdf` turns the LED on and `0xffff` turns it off (active-low DTR, bit 5). |
 | Read with Web Serial | `(await port.getSignals()).clearToSend` | `true` = **On**, `false` = **Off**. |
 | Read with WebUSB | Vendor IN request to the device: `0x95`, value `0x0706`, index `0`, length `2`. | Bit 0 of byte 0: `0` = **On**, `1` = **Off**. |
 
