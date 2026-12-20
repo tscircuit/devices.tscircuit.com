@@ -13,10 +13,16 @@ export class DistanceSensor {
   }
 
   async write(register, ...values) {
+    if (values.length > 29) {
+      throw new RangeError(`CH341T I2C write supports at most 29 data bytes, got ${values.length}`)
+    }
     await this.packet([0xaa, 0x74, 0x80 | (2 + values.length), 0x52, register, ...values, 0x75, 0])
   }
 
   async read(register, count = 1) {
+    if (!Number.isInteger(count) || count < 1 || count > 32) {
+      throw new RangeError(`CH341T I2C read count must be an integer between 1 and 32, got ${count}`)
+    }
     // Repeated START for the read address. ACK intermediate bytes, NACK the last.
     const ack = count > 1 ? [0xc0 | (count - 1)] : []
     await this.packet([0xaa, 0x74, 0x82, 0x52, register, 0x74, 0x81, 0x53, ...ack, 0xc0, 0x75, 0])

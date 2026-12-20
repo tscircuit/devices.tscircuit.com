@@ -34,8 +34,8 @@ export function startSerial(root, s, failed, frames) {
     event.preventDefault()
     const ssid = el("wifi-ssid").value, pass = el("wifi-pass").value
     const bytes = new TextEncoder()
-    if (/[\r\n\t]/.test(ssid + pass) || bytes.encode(ssid).length > 32 || bytes.encode(pass).length > 63) {
-      record("Use a network name up to 32 bytes and a passphrase up to 63 bytes, without tabs or line breaks.")
+    if (!ssid || /[\r\n\t]/.test(ssid + pass) || bytes.encode(ssid).length > 32 || bytes.encode(pass).length > 63) {
+      record("Use a non-empty network name up to 32 bytes and a passphrase up to 63 bytes, without tabs or line breaks.")
       return
     }
     el("wifi-pass").value = ""
@@ -49,8 +49,9 @@ export function startSerial(root, s, failed, frames) {
   el("position").textContent = "—"
   el("raw").textContent = ""
   el("buzzer").hidden = s.kind !== "buzzer"
-  const passiveBuzzer = Number(s.version.split(".")[0]) >= 2
-  el("rate-field").hidden = !(passiveBuzzer || /^1\.([1-9]\d*)\./.test(s.version))
+  const version = s.version || "0.0.0"
+  const passiveBuzzer = Number(version.split(".")[0]) >= 2
+  el("rate-field").hidden = !(passiveBuzzer || /^1\.([1-9]\d*)\./.test(version))
   el("rate-label").textContent = passiveBuzzer ? "Frequency (Hz)" : "Modulation (Hz)"
   el("rate").max = passiveBuzzer ? "4000" : "2000"
   el("rate").placeholder = passiveBuzzer ? "4000" : "Off"
@@ -95,11 +96,16 @@ export function startSerial(root, s, failed, frames) {
   el("play").onsubmit = event => {
     event.preventDefault()
     const hz = el("rate").valueAsNumber, ms = el("duration").valueAsNumber
-    send(!el("rate-field").hidden && hz && ms ? `tone ${hz} ${ms}` : `beep ${ms}`)
+    if (!Number.isFinite(ms) || ms <= 0) return
+    send(!el("rate-field").hidden && Number.isFinite(hz) && hz > 0 ? `tone ${hz} ${ms}` : `beep ${ms}`)
   }
-  for (const b of root.querySelectorAll("[data-command]")) b.onclick = () => send(b.dataset.command)
+  const commandButtons = [...root.querySelectorAll("[data-command]")]
+  for (const b of commandButtons) b.onclick = () => send(b.dataset.command)
   return () => {
     ack?.reject(Error("Disconnected."))
+    s.onLine = null
+    el("wifi-join").onsubmit = el("terminal").onsubmit = el("play").onsubmit = null
+    for (const b of commandButtons) b.onclick = null
     el("wifi-controls").hidden = true
     el("wifi-pass").value = ""
     display.hideDisplay()

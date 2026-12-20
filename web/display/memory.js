@@ -2,7 +2,11 @@
 function transaction(mode, request) {
   return new Promise((resolve, reject) => {
     const open = indexedDB.open("tscircuit.display", 1)
-    open.onupgradeneeded = () => open.result.createObjectStore("frames")
+    open.onupgradeneeded = () => {
+      if (!open.result.objectStoreNames.contains("frames")) {
+        open.result.createObjectStore("frames")
+      }
+    }
     open.onerror = open.onblocked = () => reject(Error("Display storage unavailable"))
     open.onsuccess = () => {
       const db = open.result
@@ -10,7 +14,7 @@ function transaction(mode, request) {
         const tx = db.transaction("frames", mode)
         const result = request(tx.objectStore("frames"))
         tx.oncomplete = () => resolve(result.result)
-        tx.onabort = () => reject(tx.error)
+        tx.onerror = tx.onabort = () => reject(tx.error || Error("Display storage unavailable"))
       } catch (error) { reject(error) }
       finally { db.close() }
     }
@@ -33,7 +37,7 @@ export function displayMemory(id) {
     )).then(() => { memory.persistent = true }, () => { memory.persistent = false })
     return queue
   }
-  memory.save = pixels => memory.enabled && update(pixels)
+  memory.save = pixels => (memory.enabled ? update(pixels) : Promise.resolve())
   memory.setEnabled = enabled => {
     memory.enabled = enabled
     return update(enabled ? null : false)

@@ -16,7 +16,7 @@ export function distanceHistory(canvas) {
     ctx.setTransform(scale, 0, 0, scale, 0, 0)
     ctx.clearRect(0, 0, width, height)
     const left = 48, right = width - 10, top = 16, bottom = height - 28
-    const values = samples.flatMap(s => s.mm === null ? [] : [s.mm])
+    const values = samples.flatMap(s => Number.isFinite(s.mm) ? [s.mm] : [])
     const max = values.length ? Math.max(...values) : 300
     const min = values.length ? Math.min(...values) : 0
     const roughStep = Math.max(20, max - min) / 4
@@ -68,7 +68,7 @@ export function distanceHistory(canvas) {
     add(mm) {
       const time = performance.now()
       samples = samples.filter(sample => sample.time >= time - windowMs)
-      samples.push({time, mm})
+      samples.push({time, mm: Number.isFinite(mm) ? mm : null})
       draw()
     }
   }
