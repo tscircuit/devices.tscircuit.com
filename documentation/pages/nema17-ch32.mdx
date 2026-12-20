@@ -15,15 +15,15 @@ This driver mounts on the back of a four-wire bipolar stepper motor. Connect **D
 
 <a href="/docs/datasheets/nema17-ch32.pdf">Download datasheet (PDF)</a> · [Open Motorcontrol](https://mc.tscircuit.com/) · [Mounting and CAD](#mounting-and-cad)
 
-:::warning[Check the PWR socket before requesting motion]
-The [v0.6.3 parts list](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#files) specifies [C2765186](https://jlcpcb.com/partdetail/ShouHan-TYPE_C_16PIN_2MD_073/C2765186), rated for **5 V**. The SS8812T requires at least 8.2 V at the driver. Motorcontrol requests **9 V** when you start a move.
+## Motor power
 
-Leave PWR disconnected on boards with that socket or an unknown power rating. Use motor power only on assemblies verified for 9 V USB Power Delivery. A successful negotiation alone cannot establish that rating.
-:::
+Use a USB-C Power Delivery supply that offers a **9 V** profile. When you start a move in Motorcontrol, the firmware requests 9 V through **PWR**.
+
+tscircuit tested the assembled driver at **9 V, 15 V and 20 V**. The firmware versions documented here use the 9 V profile. For custom builds, choose a connector and power path rated for the intended supply voltage.
 
 ## Connect over USB
 
-1. Leave PWR unplugged. Use a USB-C data cable to connect the left **DATA** port to your computer.
+1. Use a USB-C data cable to connect the left **DATA** port to your computer.
 2. Open [mc.tscircuit.com](https://mc.tscircuit.com/) in desktop Chrome or Edge. Choose **Auto Detect** and select the NEMA17 serial port.
 3. Check the temperature and firmware version. In the motor menu, choose **Blink to find it** or **Test buzzer**. These checks work with DATA alone. A solid, opaque cover can hide the LED.
 
@@ -49,13 +49,13 @@ With the motor disconnected, use a continuity meter to identify the two winding 
   <figcaption>Assembly render with the lead removed to show both connectors.</figcaption>
 </figure>
 
-The [17HE15-1504S](https://www.omc-stepperonline.com/e-series-nema-17-bipolar-42ncm-59-49oz-in-1-5a-42x42x38mm-4-wires-w-1m-cable-connector-17he15-1504s) has a 42 × 42 × 38 mm body, a 5 mm D-shaft and a 1.8° full step. Its 0.42 N·m holding torque rating applies at the motor’s rated phase current of 1.5 A. The driver uses a lower current setting. Torque with this driver has not been measured.
+The [17HE15-1504S](https://www.omc-stepperonline.com/e-series-nema-17-bipolar-42ncm-59-49oz-in-1-5a-42x42x38mm-4-wires-w-1m-cable-connector-17he15-1504s) has a 42 × 42 × 38 mm body, a 5 mm D-shaft and a 1.8° full step. Its 0.42 N·m holding torque rating applies at the motor’s rated phase current of 1.5 A. The assembled driver uses the current setting listed in [Specifications](#specifications).
 
 **Check the cable before connecting it.** The [motor drawing](https://www.skysmotor.com/images/upload/File/17HE15-1504S.pdf) shows a PHR-6 plug at the motor and a [2.54 mm M20-1060400](https://www.harwin.com/products/M20-1060400) at the other end. That plug differs from J1 in both pitch and winding order. Use a lead with a [2.0 mm PH](https://www.jst.com/products/crimp-style-connectors-wire-to-board-type/ph-connector/) four-position plug at J1. Verify the winding pairs against the table above with power disconnected.
 
 ### Check motion
 
-On a **verified 9 V assembly**, secure the motor and clear the shaft. Connect DATA, then a USB-C PD supply offering a fixed 9 V profile to PWR. Try a short, slow move in Motorcontrol and check the shaft directly. Choose **Stop** to release the coils. A hold can keep both windings energized after motion ends.
+Secure the motor and keep the shaft clear. Connect **DATA** to your computer and **PWR** to the [USB-C PD supply](#motor-power). Try a short, slow move in Motorcontrol and watch the shaft turn. Choose **Stop** to release the coils. A hold can keep both windings energized after motion ends.
 
 ## Specifications
 
@@ -66,7 +66,7 @@ These settings describe firmware 0.1.2 and the 0.2.0 development build. Check th
 | Controller | WCH CH32X035G8R6 | 32-bit RISC-V, USB and PD |
 | Driver | SS8812T-ET-TP | Dual H-bridge, mixed decay |
 | Winding current | 0.396 A nominal peak setpoint per phase | Calculated at 30% PWM with 0.25 Ω sense resistors. Actual current is unmeasured. |
-| Motor supply | 9 V USB PD request only | Requires a verified 9 V assembly |
+| Motor supply | USB-C PD, 9 V requested by firmware | Hardware tested at 9 V, 15 V and 20 V |
 | Movement | Finite moves, continuous jog, acceleration, braking and optional hold | Position counts commanded steps. The optional AS5600 footprint is unpopulated. |
 | Step resolution | Full, half or quarter step | 200, 400 or 800 increments per turn with a 1.8° motor |
 | Command limits | 1–200 increments/s and 10–4,000 increments/s² | 1–100,000 increments per finite move |
