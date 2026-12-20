@@ -131,19 +131,24 @@ async function attach(handle, usb, {requested, target, detect, restoring = false
     if (requested && requested !== kind) throw Error("Selected " + names[kind] + ". Choose " + names[requested] + " instead.")
     if (target && !cards.has(target.saved.id)) return
     // A USB handle (and even the serial string "CH55x") can be reused
-    // for a different board. A paired display must match its factory ID.
+    // for a different board. Paired displays and switches must match their factory ID.
     const previous = cards.get(remembered.get(handle))
     const matches = [...cards.values()].filter(c => c.saved.kind === kind)
-    const paired = session.displayUid && matches.find(c => c.saved.displayUid === session.displayUid)
+    const contact = isContactSwitch(kind)
+    const paired = session.contactUid ? matches.find(c => c.saved.contactUid === session.contactUid)
+      : session.displayUid && matches.find(c => c.saved.displayUid === session.displayUid)
+    if (contact && target && target.saved.contactUid !== session.contactUid)
+      throw Error("This switch belongs to a different card. Use Add device to pair it.")
+    if (session.contactUid && restoring && !paired) return
     if (target && ((paired && paired !== target) ||
         (target.saved.displayUid && target.saved.displayUid !== session.displayUid))) {
-      throw Error("That display belongs to a different card. Use its card or Add device.")
+      throw Error("That device belongs to a different card. Use its card or Add device.")
     }
     let card = target || paired
-    if (!card && previous?.saved.kind === kind && previous.saved.displayUid === session.displayUid) card = previous
+    if (!card && previous?.saved.kind === kind && previous.saved.displayUid === session.displayUid && previous.saved.contactUid === session.contactUid) card = previous
     if (restoring && !card) {
       // Never guess between legacy cards without a unique ID.
-      const available = matches.filter(c => !c.saved.displayUid)
+      const available = matches.filter(c => !c.saved.displayUid && !c.saved.contactUid)
       if (available.length !== 1) {
         if (kind === "display" && matches.length) {
           el("notice").textContent = available.length ? "Choose Connect on the matching display card." :
@@ -159,6 +164,7 @@ async function attach(handle, usb, {requested, target, detect, restoring = false
       let name = names[kind]
       for (let i = 2; taken.has(name); i++) name = names[kind] + " " + i
       const saved = {id:crypto.randomUUID(), kind, name}
+      if (session.contactUid) saved.contactUid = session.contactUid
       localStorage.setItem(prefix + saved.id, JSON.stringify(saved))
       card = cardFor(saved)
     }
@@ -183,6 +189,7 @@ async function attach(handle, usb, {requested, target, detect, restoring = false
     r.getElementById("reconnect").disabled = false
     r.getElementById("live").hidden = false
     if (isContactSwitch(kind)) {
+      if (session.contactUid) r.getElementById("state").textContent += " · " + session.contactUid
       const save = () => localStorage.setItem(prefix + card.saved.id, JSON.stringify(card.saved))
       card.cleanup = startSwitch(r, session, failed, card.saved, save)
     } else {
@@ -201,10 +208,10 @@ function reportError(err) {
   if (!["NotFoundError","AbortError"].includes(err.name)) el("notice").textContent = err.message
 }
 
-async function detectSerial(port, detect) {
+async function detectSerial(port, detect, requested, target) {
   el("notice").textContent = "Checking the device ID…"
   try {
-    await attach(port, false, {detect})
+    await attach(port, false, {detect, requested, target})
   } finally {
     if (el("notice").textContent === "Checking the device ID…") el("notice").textContent = ""
   }
@@ -241,29 +248,40 @@ async function autoDetect() {
       }
       return
     }
-    if (!navigator.serial) throw Error("Use desktop Chrome or Edge to read the serial ID.")
-    // WebUSB access does not give permission to open a CDC serial port.
-    const dialog = el("serial-permission")
-    el("serial-continue").onclick = async () => {
-      dialog.close()
-      const port = await request()
-      if (port) await detectSerial(port).catch(reportError)
-    }
-    dialog.showModal()
+    requestCdc(portId)
   } catch (err) { reportError(err) }
 }
 
 el("auto-detect").onclick = autoDetect
 
+// WebUSB permission alone cannot open the CDC serial port.
+function requestCdc(portId, requested, target) {
+  if (!navigator.serial) throw Error("Use desktop Chrome or Edge to read the serial ID.")
+  const dialog = el("serial-permission")
+  el("serial-continue").onclick = async () => {
+    dialog.close()
+    try {
+      const port = await navigator.serial.requestPort({filters:[portId]})
+      await detectSerial(port, undefined, requested, target)
+    } catch (err) { reportError(err) }
+  }
+  dialog.showModal()
+}
+
 async function choose(kind, target) {
   picker.close()
   el("notice").textContent = ""
-  const usb = usesUsb(kind)
+  const usb = !target?.saved.contactUid && usesUsb(kind)
   try {
     if (!(usb ? navigator.usb : navigator.serial)) throw Error("Open this page in desktop Chrome or Edge to connect this device.")
     const filterKind = isContactSwitch(kind) ? "toggle" : kind
-    const handle = usb ? await navigator.usb.requestDevice({filters:[usbIds[filterKind]]}) :
-      await navigator.serial.requestPort({filters:[serialIds[filterKind] ?? serialIds.ch552]})
+    const contacts = isContactSwitch(kind) && !target
+    const handle = usb ? await navigator.usb.requestDevice({filters:contacts ?
+      [usbIds.toggle, {vendorId:serialIds.ch552.usbVendorId,productId:serialIds.ch552.usbProductId}] : [usbIds[filterKind]]}) :
+      await navigator.serial.requestPort({filters:contacts ? [serialIds.toggle, serialIds.ch552] :
+        [target?.saved.contactUid ? serialIds.ch552 : serialIds[filterKind] ?? serialIds.ch552]})
+    if (usb && contacts && handle.vendorId === serialIds.ch552.usbVendorId && handle.productId === serialIds.ch552.usbProductId)
+      return requestCdc(serialIds.ch552, kind, target)
     await attach(handle, usb, {requested:kind, target})
   } catch (err) { if (err.name !== "NotFoundError") el("notice").textContent = err.message }
 }
@@ -295,7 +313,9 @@ async function restore(handle, usb) {
     return
   }
   const possible = [...cards.values()].some(c => {
-    if (c.session || isContactSwitch(c.saved.kind)) return false
+    if (c.session) return false
+    if (isContactSwitch(c.saved.kind)) return !usb && c.saved.contactUid &&
+      info.usbVendorId === serialIds.ch552.usbVendorId && info.usbProductId === serialIds.ch552.usbProductId
     if (usesUsb(c.saved.kind) !== usb) return false
     if (usb) return info.vendorId === usbIds[c.saved.kind].vendorId && info.productId === usbIds[c.saved.kind].productId
     const id = serialIds[c.saved.kind] ?? serialIds.ch552
