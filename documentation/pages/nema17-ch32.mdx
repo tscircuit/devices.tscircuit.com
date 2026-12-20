@@ -42,6 +42,19 @@ Disconnect both USB cables before changing motor wiring. The right-angle **J1** 
 
 With the motor disconnected, use a continuity meter to identify the two winding pairs. Wire colors vary by motor. Keep each pair together.
 
+### StepperOnline 17HE15-1504S
+
+<figure style={{margin:'0 0 1rem',maxWidth:'360px'}}>
+  <img style={{display:'block',width:'100%',background:'#f4f6fb',borderRadius:'0.65rem'}} src="/docs/img/devices/nema17-ch32/motor-assembly.png" alt="Illustration of the SS8812T board and cover on a NEMA17 motor. The four-position J1 header sits beside the six-position motor socket." />
+  <figcaption>Assembly render with the lead removed to show both connectors.</figcaption>
+</figure>
+
+The [17HE15-1504S](https://www.omc-stepperonline.com/e-series-nema-17-bipolar-42ncm-59-49oz-in-1-5a-42x42x38mm-4-wires-w-1m-cable-connector-17he15-1504s) has a 42 × 42 × 38 mm body, a 5 mm D-shaft and a 1.8° full step. Its 0.42 N·m holding torque rating applies at the motor’s rated phase current of 1.5 A. The driver uses a lower current setting. Torque with this driver has not been measured.
+
+**Check the cable before connecting it.** The [motor drawing](https://www.skysmotor.com/images/upload/File/17HE15-1504S.pdf) shows a PHR-6 plug at the motor and a [2.54 mm M20-1060400](https://www.harwin.com/products/M20-1060400) at the other end. That plug differs from J1 in both pitch and winding order. Use a lead with a [2.0 mm PH](https://www.jst.com/products/crimp-style-connectors-wire-to-board-type/ph-connector/) four-position plug at J1. Verify the winding pairs against the table above with power disconnected.
+
+### Check motion
+
 On a **verified 9 V assembly**, secure the motor and clear the shaft. Connect DATA, then a USB-C PD supply offering a fixed 9 V profile to PWR. Try a short, slow move in Motorcontrol and check the shaft directly. Choose **Stop** to release the coils. A hold can keep both windings energized after motion ends.
 
 ## Specifications
