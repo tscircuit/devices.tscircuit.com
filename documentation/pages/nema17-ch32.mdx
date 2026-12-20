@@ -1,0 +1,98 @@
+---
+title: NEMA17 USB-C stepper driver
+sidebar_label: NEMA17 · CH32X035
+description: Connect the CH32X035 and SS8812T NEMA17 driver to Motorcontrol. Check power requirements, the four-pin motor cable, step resolution, mounting dimensions and serial commands.
+---
+
+**CH32X035 • SS8812T** · PCB v0.6.3 · Evaluation hardware
+
+This driver mounts on the back of a four-wire bipolar stepper motor. Connect **DATA** to a computer for USB control. **PWR** is a separate USB-C input for motor power.
+
+<div style={{display:'grid', gridTemplateColumns:'1fr 1fr', gap:'0.5rem', background:'#f4f6fb', borderRadius:'0.65rem', marginBottom:'1rem'}}>
+  <img id="3d-render" style={{width:'100%'}} src="/docs/img/devices/nema17-ch32/cover.png" alt="Variant 2 cover with DATA on the left, PWR on the right and the motor socket on the right edge" />
+  <img style={{width:'100%'}} src="/docs/img/devices/nema17-ch32/render.png" alt="Component side of PCB v0.6.3 with two USB-C sockets and four M3 mounting holes. The bulk capacitor is omitted in this CAD view." />
+</div>
+
+<a href="/docs/datasheets/nema17-ch32.pdf">Download datasheet (PDF)</a> · [Open Motorcontrol](https://mc.tscircuit.com/) · [Mounting and CAD](#mounting-and-cad)
+
+:::warning[Check the PWR socket before requesting motion]
+The [v0.6.3 parts list](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#files) specifies [C2765186](https://jlcpcb.com/partdetail/ShouHan-TYPE_C_16PIN_2MD_073/C2765186), rated for **5 V**. The SS8812T requires at least 8.2 V at the driver. Motorcontrol requests **9 V** when you start a move.
+
+Leave PWR disconnected on boards with that socket or an unknown power rating. Use motor power only on assemblies verified for 9 V USB Power Delivery. A successful negotiation alone cannot establish that rating.
+:::
+
+## Connect over USB
+
+1. Leave PWR unplugged. Use a USB-C data cable to connect the left **DATA** port to your computer.
+2. Open [mc.tscircuit.com](https://mc.tscircuit.com/) in desktop Chrome or Edge. Choose **Auto Detect** and select the NEMA17 serial port.
+3. Check the temperature and firmware version. In the motor menu, choose **Blink to find it** or **Test buzzer**. These checks work with DATA alone. A solid, opaque cover can hide the LED.
+
+If the port is missing, try a known data cable, close any serial monitor using the device and reconnect DATA. This board uses the Motorcontrol dashboard for motion.
+
+## Connect a motor
+
+Disconnect both USB cables before changing motor wiring. The right-angle **J1** header accepts a four-position PH plug (PHR-4, 2.0 mm pitch). Looking at the component side with USB-C at the top, pin 1 is closest to the bottom edge.
+
+| J1 pin | Output | Connect to |
+| --- | --- | --- |
+| 1 | A+ | First lead of winding A |
+| 2 | A− | Other lead of winding A |
+| 3 | B+ | First lead of winding B |
+| 4 | B− | Other lead of winding B |
+
+With the motor disconnected, use a continuity meter to identify the two winding pairs. Wire colors vary by motor. Keep each pair together.
+
+On a **verified 9 V assembly**, secure the motor and clear the shaft. Connect DATA, then a USB-C PD supply offering a fixed 9 V profile to PWR. Try a short, slow move in Motorcontrol and check the shaft directly. Choose **Stop** to release the coils. A hold can keep both windings energized after motion ends.
+
+## Specifications
+
+These settings describe firmware 0.1.2 and the 0.2.0 development build. Check the connected board's `capabilities` before sending commands.
+
+| Function | Specification | Notes |
+| --- | --- | --- |
+| Controller | WCH CH32X035G8R6 | 32-bit RISC-V, USB and PD |
+| Driver | SS8812T-ET-TP | Dual H-bridge, mixed decay |
+| Winding current | 0.396 A nominal peak setpoint per phase | Calculated at 30% PWM with 0.25 Ω sense resistors. Actual current is unmeasured. |
+| Motor supply | 9 V USB PD request only | Requires a verified 9 V assembly |
+| Movement | Finite moves, continuous jog, acceleration, braking and optional hold | Position counts commanded steps. The optional AS5600 footprint is unpopulated. |
+| Step resolution | Full, half or quarter step | 200, 400 or 800 increments per turn with a 1.8° motor |
+| Command limits | 1–200 increments/s and 10–4,000 increments/s² | 1–100,000 increments per finite move |
+| Temperature | Start below 60 °C, alarm at 65 °C, shutdown at 75 °C | Board sensor. Alarm clears below 63 °C with a valid reading. |
+| Heartbeat | 1.5 s timeout | Loss of the host heartbeat or USB connection releases the coils |
+| Indicators | RGB status LED and buzzer | Yellow while waiting for power, green when ready, blue during motion, red on alarm or fault |
+
+The speed and distance units follow the selected resolution. For example, 50 full steps and 200 quarter steps each command a quarter turn on a 200-step motor. Available torque, speed under load and holding force depend on the motor and power path.
+
+## USB serial
+
+Close Motorcontrol before opening a serial terminal. Use **115200 baud**, USB CDC, protocol 3. The USB ID is `1209:d035`. Send one line at a time, ending each with LF. These examples do not request motor power or motion.
+
+```text
+status
+{"cmd":"identify","id":1}
+{"cmd":"beep","id":2}
+{"cmd":"driver_status","id":3}
+{"cmd":"stop","id":4}
+```
+
+- `status` returns telemetry. Look for `board_id` equal to `ch32x035_ss8812t_nema17`. The firmware also streams telemetry about every 250 ms.
+- `identify` blinks the LED. `beep` requests a 600 ms tone while stopped. Match replies to the request ID and check `ok`.
+- `driver_status` reports the fault input and commanded peak current. `stop` releases the coils.
+- `pwr_vbus_v` measures voltage before the fuse and blocking diode. The controller cannot measure voltage at the driver or actual winding current.
+- `position_full_steps` counts commanded motion. A stalled shaft can leave this value out of sync with the physical position.
+
+A custom client must keep sending `heartbeat` throughout motion, braking and holding. Stop on a fault and re-establish a physical reference after a slip. For the development build, check `capabilities.tracking_supported` before streaming targets.
+
+[Serial protocol](https://github.com/tscircuit/motorcontrol/blob/dfbff3e0c23fd6e96fd2f38a026fff7f2e43cf37/docs/protocol.md) · [0.1.2 firmware source](https://github.com/tscircuit/usb-pd-motherboard/tree/b74339aae5357cf71732b8d2f64d60efeb970220/examples/knob/controller) · [0.2.0 development source](https://github.com/tscircuit/motorcontrol/tree/dfbff3e0c23fd6e96fd2f38a026fff7f2e43cf37/firmware-c/nema17-ss8812t)
+
+## Mounting and CAD
+
+The four-layer PCB measures **42.30 × 42.32 × 1.60 mm**. Four Ø3.3 mm through holes accept M3 screws on a 31 × 31 mm pattern. Measured from the lower-left corner of the board envelope, the centers are at X = 5.65 and 36.65 mm and Y = 5.66 and 36.66 mm.
+
+The **Variant 2** cover measures **42 × 42 × 10.2 mm** above the board. USB-C centers are 13 mm apart. Allow space at the right for the motor plug. The board model omits the bulk capacitor, so reserve 7.7 mm above the component surface at that position. The renders show the proposed cover and reference PCB. Verify clearances on a sample before printing a batch.
+
+<a href="/docs/img/devices/nema17-ch32/mounting.svg"><img className="mount-sheet" src="/docs/img/devices/nema17-ch32/mounting.svg" alt="NEMA17 mounting envelope, 31 mm square M3 pattern, DATA on the left, PWR on the right and J1 at the side" /></a>
+
+<a href="/docs/img/devices/nema17-ch32/mounting.svg">Full-size drawing (SVG)</a> · <a href="/docs/img/devices/nema17-ch32/board.glb" download>Board model (GLB)</a> · [Cover STEP](https://motorcontrol.tscircuit.com/assets/nema17-variant-2/NEMA17-variant-2-2mm-roof.step) · [Cover STL](https://motorcontrol.tscircuit.com/assets/nema17-variant-2/NEMA17-variant-2-2mm-roof.stl)
+
+[PCB and schematic](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb) · [CH32X035 datasheet](https://www.wch-ic.com/downloads/CH32X035DS0_PDF.html) · [SS8812T datasheet](https://www.leadpoweric.com/uploads/admin/file/20231116/c251ee5e3b9c3cc85945a1f2150580aa.pdf)
