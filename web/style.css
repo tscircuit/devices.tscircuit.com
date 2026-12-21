@@ -1,6 +1,6 @@
 * { box-sizing: border-box }
 body { margin: 0; background: #f6f8fa; color: #1d2939; font: 16px/1.5 Inter, system-ui, sans-serif }
-header { background: white; border-bottom: 1px solid #dbe1e8; padding: 17px max(5vw, calc((100vw - 800px) / 2)); white-space: nowrap }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; background: white; border-bottom: 1px solid #dbe1e8; padding: 17px max(5vw, calc((100vw - 800px) / 2)); white-space: nowrap }
 header strong { letter-spacing: -.06em; font-size: 21px }
 header span { color: #aab5c0; margin: 0 10px }
 main { max-width: 840px; margin: 55px auto; padding: 0 20px }
@@ -54,7 +54,8 @@ dialog form { margin-top: 0; justify-content: space-between; align-items: center
 #choices { display: grid; gap: 8px; margin-top: 16px }
 #choices button { text-align: left }
 
-.docs-link { float: right; color: #345878; font-size: .9rem; line-height: 2; }
+header nav { display: flex; gap: 18px; flex-wrap: wrap }
+header nav a { color: #345878; font-size: .9rem; line-height: 2; }
 
 .remember { display: flex; align-items: center; gap: 7px; margin-top: 14px; font-weight: 550 }
 .remember input { width: 16px; height: 16px; margin: 0; accent-color: #235cc0 }
