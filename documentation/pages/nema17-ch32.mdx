@@ -17,18 +17,9 @@ This driver mounts on the back of a four-wire bipolar stepper motor. Connect **D
 
 ## Motor power
 
-Use a **9 V USB-C PD** supply on **PWR**. This is the default for motion. **Operation above 9 V is unsafe.**
+Use a USB-C Power Delivery supply that offers a **9 V** profile. When you start a move in Motorcontrol, the firmware requests 9 V through **PWR**.
 
-### No-load input power
-
-| PWR | Idle (released) | Holding | 60 RPM | 120 RPM |
-| --- | ---: | ---: | ---: | ---: |
-| 9 V | 0.071 W | 0.722 W | 0.928 W | 1.175 W |
-| 12 V | 0.097 W | 0.777 W | 1.002 W | 1.189 W |
-| 15 V | 0.123 W | 0.838 W | 1.101 W | 1.263 W |
-| 20 V | 0.165 W | 0.954 W | 1.227 W | 1.393 W |
-
-FNB58 averages on PWR only, excluding DATA. One motor, firmware 0.5.0, commanded speeds.
+tscircuit tested the assembled driver at **9 V, 15 V and 20 V**. The firmware versions documented here use the 9 V profile. For custom builds, choose a connector and power path rated for the intended supply voltage.
 
 ## Connect over USB
 
@@ -75,7 +66,7 @@ These settings describe firmware 0.1.2 and the 0.2.0 development build. Check th
 | Controller | WCH CH32X035G8R6 | 32-bit RISC-V, USB and PD |
 | Driver | SS8812T-ET-TP | Dual H-bridge, mixed decay |
 | Winding current | 0.396 A nominal peak setpoint per phase | Calculated at 30% PWM with 0.25 Ω sense resistors. Actual current is unmeasured. |
-| Motor supply | USB-C PD, 9 V requested by firmware | [Measured input power](#no-load-input-power) |
+| Motor supply | USB-C PD, 9 V requested by firmware | Hardware tested at 9 V, 15 V and 20 V |
 | Movement | Finite moves, continuous jog, acceleration, braking and optional hold | Position counts commanded steps. The optional AS5600 footprint is unpopulated. |
 | Step resolution | Full, half or quarter step | 200, 400 or 800 increments per turn with a 1.8° motor |
 | Command limits | 1–200 increments/s and 10–4,000 increments/s² | 1–100,000 increments per finite move |
@@ -118,3 +109,18 @@ The **Variant 2** cover measures **42 × 42 × 10.2 mm** above the board. USB-C 
 <a href="/docs/img/devices/nema17-ch32/mounting.svg">Full-size drawing (SVG)</a> · <a href="/docs/img/devices/nema17-ch32/board.glb" download>Board model (GLB)</a> · [Cover STEP](https://motorcontrol.tscircuit.com/assets/nema17-variant-2/NEMA17-variant-2-2mm-roof.step) · [Cover STL](https://motorcontrol.tscircuit.com/assets/nema17-variant-2/NEMA17-variant-2-2mm-roof.stl)
 
 [PCB and schematic](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb) · [CH32X035 datasheet](https://www.wch-ic.com/downloads/CH32X035DS0_PDF.html) · [SS8812T datasheet](https://www.leadpoweric.com/uploads/admin/file/20231116/c251ee5e3b9c3cc85945a1f2150580aa.pdf)
+
+## Power characteristics
+
+No-load averages at PWR only, excluding DATA. FNB58, one NEMA17 motor, firmware 0.5.0.
+
+| USB-C PD | Idle (released) | Holding | 60 RPM | 120 RPM |
+| --- | ---: | ---: | ---: | ---: |
+| 9 V | 0.071 W | 0.722 W | 0.928 W | 1.175 W |
+| 12 V | 0.097 W | 0.777 W | 1.002 W | 1.189 W |
+| 15 V | 0.123 W | 0.838 W | 1.101 W | 1.263 W |
+| 20 V | 0.165 W | 0.954 W | 1.227 W | 1.393 W |
+
+RPM values are commands. Running averages exclude acceleration and braking.
+
+**Use 9 V USB-C PD. Operation above 9 V is unsafe.**
