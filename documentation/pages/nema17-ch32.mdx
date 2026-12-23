@@ -17,9 +17,18 @@ This driver mounts on the back of a four-wire bipolar stepper motor. Connect **D
 
 ## Motor power
 
-Use a USB-C Power Delivery supply that offers a **9 V** profile. When you start a move in Motorcontrol, the firmware requests 9 V through **PWR**.
+Use a **9 V USB-C PD** supply on **PWR**. This is the default for motion. **Operation above 9 V is unsafe.**
 
-tscircuit tested the assembled driver at **9 V, 15 V and 20 V**. The firmware versions documented here use the 9 V profile. For custom builds, choose a connector and power path rated for the intended supply voltage.
+### No-load input power
+
+| PWR | Idle (released) | Holding | 60 RPM | 120 RPM |
+| --- | ---: | ---: | ---: | ---: |
+| 9 V | 0.071 W | 0.722 W | 0.928 W | 1.175 W |
+| 12 V | 0.097 W | 0.777 W | 1.002 W | 1.189 W |
+| 15 V | 0.123 W | 0.838 W | 1.101 W | 1.263 W |
+| 20 V | 0.165 W | 0.954 W | 1.227 W | 1.393 W |
+
+FNB58 averages on PWR only, excluding DATA. One motor, firmware 0.5.0, commanded speeds.
 
 ## Connect over USB
 
@@ -66,7 +75,7 @@ These settings describe firmware 0.1.2 and the 0.2.0 development build. Check th
 | Controller | WCH CH32X035G8R6 | 32-bit RISC-V, USB and PD |
 | Driver | SS8812T-ET-TP | Dual H-bridge, mixed decay |
 | Winding current | 0.396 A nominal peak setpoint per phase | Calculated at 30% PWM with 0.25 Ω sense resistors. Actual current is unmeasured. |
-| Motor supply | USB-C PD, 9 V requested by firmware | Hardware tested at 9 V, 15 V and 20 V |
+| Motor supply | USB-C PD, 9 V requested by firmware | [Measured input power](#no-load-input-power) |
 | Movement | Finite moves, continuous jog, acceleration, braking and optional hold | Position counts commanded steps. The optional AS5600 footprint is unpopulated. |
 | Step resolution | Full, half or quarter step | 200, 400 or 800 increments per turn with a 1.8° motor |
 | Command limits | 1–200 increments/s and 10–4,000 increments/s² | 1–100,000 increments per finite move |
