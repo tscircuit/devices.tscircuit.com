@@ -109,3 +109,18 @@ The **Variant 2** cover measures **42 × 42 × 10.2 mm** above the board. USB-C 
 <a href="/docs/img/devices/nema17-ch32/mounting.svg">Full-size drawing (SVG)</a> · <a href="/docs/img/devices/nema17-ch32/board.glb" download>Board model (GLB)</a> · [Cover STEP](https://motorcontrol.tscircuit.com/assets/nema17-variant-2/NEMA17-variant-2-2mm-roof.step) · [Cover STL](https://motorcontrol.tscircuit.com/assets/nema17-variant-2/NEMA17-variant-2-2mm-roof.stl)
 
 [PCB and schematic](https://tscircuit.com/seveibar/nema17-usb-stepper?version=0.6.3#pcb) · [CH32X035 datasheet](https://www.wch-ic.com/downloads/CH32X035DS0_PDF.html) · [SS8812T datasheet](https://www.leadpoweric.com/uploads/admin/file/20231116/c251ee5e3b9c3cc85945a1f2150580aa.pdf)
+
+## Power characteristics
+
+No-load averages at PWR only, excluding DATA. FNB58, one NEMA17 motor, firmware 0.5.0.
+
+| USB-C PD | Idle (released) | Holding | 60 RPM | 120 RPM |
+| --- | ---: | ---: | ---: | ---: |
+| 9 V | 0.071 W | 0.722 W | 0.928 W | 1.175 W |
+| 12 V | 0.097 W | 0.777 W | 1.002 W | 1.189 W |
+| 15 V | 0.123 W | 0.838 W | 1.101 W | 1.263 W |
+| 20 V | 0.165 W | 0.954 W | 1.227 W | 1.393 W |
+
+RPM values are commands. Running averages exclude acceleration and braking.
+
+**Use 9 V USB-C PD. Operation above 9 V is unsafe.**
